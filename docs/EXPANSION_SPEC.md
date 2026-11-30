@@ -88,7 +88,7 @@ $$;
 | `attendances.meal_joining` | `true` `false` (boolean) | 정모 식사(회식) 참여. **기본 `true`(참여)** — "기본 참여, 안 먹는 사람만 해제" 모델이라 미응답/참여를 구분하지 않는다(3택 아님). `sessions.is_regular AND sessions.meal_enabled` 회차에서만 의미. 쓰기 `set_meal_joining(bigint,boolean,uuid)` — 본인 또는 내가 데려온 게스트. 취소 시 `true` 로 복원(BEFORE UPDATE 트리거 `trg_att_reset_meal` — 취소 경로 3개에 술어를 복제하지 않기 위해). 마이그레이션 `20260811010000` |
 | `attendances.exempt_reason` | `'newbie'` `'ticket'` (NULL 허용) | 정원 외 확정 자리의 **사유**. `capacity_exempt` 와 항상 쌍(exempt=false면 NULL). `capacity_exempt` 만으로는 화면이 정원 외를 전량 '신규'로 오표기한다. 마이그레이션 `20260904000000` |
 | `notifications.type` | `'promoted'` `'demoted'` `'session_cancelled'` `'session_closed'` `'session_open'` `'carpool_muster'` `'schedule_added'` `'new_member'` `'removed'` `'noshow'` `'wait_ticket_ready'` | 신규 타입은 여기 + `notifications.ts`/`send-push` 메시지 양쪽에 추가 |
-| `wait_point_ledger.kind` | `'earn'` `'spend'` `'refund'` `'penalty'` `'reversal'` `'adjust'` | 대기 포인트 원장(append-only). 마이그레이션 `20260904000000`. `reversal` = 미진행 회차의 당일취소 감점 환원(`20260928000000`) |
+| `wait_point_ledger.kind` | `'earn'` `'spend'` `'refund'` `'penalty'` `'reversal'` `'adjust'` | 대기 포인트 원장(append-only). 마이그레이션 `20260904000000`. `reversal` = 미진행 회차의 당일취소 감점 환원(`20260928000000`). `earn` 은 `20261130000000` 부터 새로 쓰이지 않는다(적립 중단 — 과거 행만 남음) |
 
 ### sessions 상태기계
 
@@ -373,6 +373,7 @@ alter table public.sessions
   - 헬퍼 `session_newbie_grace(session_id, member_id)`. 반영 지점: `join_session` · `promote_next_waitlisted` · `set_late_minutes`(정원외늦참 복귀) · `set_session_capacity`(그리디).
   - 승격 루프 종료성: 매 호출마다 확정 운영진 총수를 다시 세므로 정원별 기준 인원에 도달하면 운영진 분기가 닫힌다. 정원 분기는 count=capacity에서 멈추며, 신규회원 프리패스는 승격 루프에 없다.
 - **우선참여권(대기 포인트 티켓) — 세 번째 프리패스** (2026-09-04, 마이그레이션 `20260904000000`)
+  - **적립 중단(2026-11-30, `20261130000000`, 운영자 요청 "이미 모은 건 쓸 수 있고 획득만 막아줘")**: `wait_points_credit` 이 `kind='earn'` 을 원장에 쓰지 않고 현재 잔액만 돌려준다(0점 행·7점 알림도 없음). 대기 마감 +1 · 미진행 회차 +1 두 경로가 모두 여기를 지나므로 한 곳에서 막는다. **그대로 남는 것**: 티켓 사용(spend)·환원(refund), 노쇼·당일취소 감점(penalty)과 미진행 회차의 감점 환원(reversal — 이것으로 7점에 닿으면 알림도 종전대로), 운영진 보정(adjust). 아래의 적립 규칙은 중단 이전 기록이다. 되돌리기 = `20260928000000` ② `wait_points_credit` 재적용.
   - 목적: 오래 대기했는데 계속 못 들어오는 회원의 구제책. **대기인 채로 회차가 마감되면 +1점**, **7점**을 모으면 만석 회차에 **정원 외 자리**로 확정할 수 있다. 잔액은 0~7이고 7에서 더 쌓이지 않는다(티켓은 최대 1장 = '잔액이 7인 상태').
   - **자리 성격은 신규 프리패스와 같다**(`capacity_exempt = true` + `exempt_reason = 'ticket'`). 정원 안 빈자리를 소비하지 않으므로 **티켓 사용자가 대기 1번의 승격 기회를 빼앗지 않는다.**
   - **게이트가 다르다 — 모든 일정에서 쓸 수 있다.** 운영진·신규가 쓰는 `session_op_free`(부과 없는 일정) 게이트를 티켓에는 걸지 않는다. 대기가 실제로 밀리는 것이 인기 있는 정규 일정이라 거기서 못 쓰면 구제책이 되지 않기 때문이다. 대관비는 참석했으니 정상 부과된다(`dues_court_targets` 는 `capacity_exempt` 를 보지 않으므로 코드 변경 없이 자동 포함).

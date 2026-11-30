@@ -8,7 +8,7 @@ import type {
 } from "../../lib/supabase/types";
 import { fmtClock, fmtRange } from "../../lib/schedule/timeFmt";
 import { isLatePoolArrival, latePoolCutoffMs } from "../../lib/schedule/latePool";
-import { waitDisplay, guestCapForSession, splitConfirmedByCapacity, freepassSummary, POINT_MAX } from "../../lib/schedule/waitStatus";
+import { waitDisplay, guestCapForSession, splitConfirmedByCapacity, freepassSummary } from "../../lib/schedule/waitStatus";
 import { fetchTicketOptions, type TicketOptions } from "../../lib/supabase/waitPoints";
 import { useWaitPointStore } from "../../store/waitPointStore";
 import { openPlaceMap, type PlaceMapTarget } from "../../lib/kakaoMap";
@@ -445,19 +445,7 @@ export default function ScheduleCard({
 				)}
 			</div>
 
-			{/* 대기 중인 사람에게 포인트 진행도를 알린다.
-			    상한(7)에 닿으면 더 쌓이지 않는다는 사실은 대기자가 반드시 알아야 한다 —
-			    모르면 "계속 기다렸는데 왜 안 오르지"가 된다. */}
-			{mine?.status === "waitlisted" && pointStatus && (
-				<p
-					className="text-faint"
-					style={{ fontSize: 11.5, fontWeight: 600, marginTop: 6 }}
-				>
-					{pointStatus.balance >= POINT_MAX
-						? "포인트가 가득 찼어요 · 우선참여권을 먼저 써 주세요"
-						: `이 회차가 대기인 채로 마감되면 +1P (${pointStatus.balance}/${POINT_MAX})`}
-				</p>
-			)}
+			{/* 대기 포인트 적립은 중단됐다(20261130000000) — 대기자에게 '+1P' 진행도를 보이지 않는다. */}
 
 			{/* 참가자 아바타 스택 — 탭하면 전체 목록 모달 */}
 			{roster.length > 0 && (
@@ -659,7 +647,7 @@ export default function ScheduleCard({
 						ticketAsk.sessionCap - ticketAsk.used
 					}/${ticketAsk.sessionCap} 이에요. 포인트 ${
 						ticketAsk.cost
-					}점이 모두 쓰이고, 경기가 시작된 뒤에 취소하거나 오지 않으면 돌려받지 못해요(시작 전 취소나 확정 후 1시간 안의 취소는 당일이어도 전액 돌려드려요).`}
+					}점이 모두 쓰이고, 경기가 시작된 뒤에 취소하거나 오지 않으면 돌려받지 못해요(시작 전 취소나 확정 후 1시간 안의 취소는 당일이어도 전액 돌려드려요). 포인트 적립은 중단돼 돌려받지 못한 포인트는 다시 모을 수 없어요.`}
 					confirmLabel="우선참여권 사용"
 					// 두 버튼 모두 **행동**이다 — 사용자가 이미 [참석하기]를 눌러 참여 의사를 밝혔으므로
 					// 아래 버튼은 '취소'가 아니라 '포인트 안 쓰고 대기로 접수'다. 그래서 라벨도 행동으로 쓴다.

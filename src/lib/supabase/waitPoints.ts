@@ -4,7 +4,7 @@ import { supabase } from "./client";
 // 있고 여기서는 RPC 를 감싸기만 한다. 상수(7점·회차당 2명)의 클라 미러는 src/lib/schedule/waitStatus.ts.
 
 /**
- * 원장 한 줄의 종류. earn=적립(대기로 마감 · 미진행 회차) / spend=티켓 사용 / refund=환원 / penalty=불참 차감 /
+ * 원장 한 줄의 종류. earn=적립(대기로 마감 · 미진행 회차, 20261130000000 부터 중단 — 과거 행만 있다) / spend=티켓 사용 / refund=환원 / penalty=불참 차감 /
  * reversal=미진행 회차의 당일취소 감점 환원(20260928000000) / adjust=운영진 보정.
  */
 export type WaitPointKind =

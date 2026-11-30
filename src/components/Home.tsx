@@ -43,7 +43,7 @@ function joinErrorMsg(e?: string): string {
 	if (e?.includes("ticket_session_cap"))
 		return "이 회차의 우선참여권 자리가 방금 찼어요. 대기로 신청해 주세요";
 	if (e?.includes("ticket_insufficient"))
-		return "포인트가 부족해요. 우선참여권은 7포인트가 필요합니다";
+		return "포인트가 부족해요. 우선참여권은 7포인트가 필요합니다(포인트 적립은 중단됐어요)";
 	return "신청에 실패했습니다";
 }
 

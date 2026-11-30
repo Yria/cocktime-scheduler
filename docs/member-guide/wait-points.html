@@ -6,7 +6,7 @@
 <title>대기 포인트 안내</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;700&family=Black+Han+Sans&display=swap">
 <style>
-/* 휴대폰 한 줄 안내서: 적립 조건 → 쓰기 → 확인. 앱 실제 화면에 빨간 표시로 짚는다. */
+/* 휴대폰 한 줄 안내서: 적립 중단 안내 → 감점 조건 → 쓰기 → 확인. 앱 실제 화면에 빨간 표시로 짚는다. */
 :root {
 	--bg: #f5f7fa; --surface: #ffffff; --fg: #17202b; --muted: #5b6878; --line: #dde3ea;
 	--plus: #0b84ff; --plus-soft: #e3f0ff; --minus: #c8423a; --minus-soft: #fbe7e5; --gold: #c98a12;
@@ -49,26 +49,13 @@ section { display: grid; gap: 12px; }
 
 	<header style="display:grid;gap:10px">
 		<h1>대기 포인트</h1>
-		<p class="lede">포인트를 <b>7점</b> 모으면 <b>우선참여권</b>이 생겨요. 만석인 일정에도 대기 없이 바로 참석할 수 있어요.</p>
+		<p class="lede">포인트가 <b>7점</b>이면 <b>우선참여권</b>을 쓸 수 있어요. 만석인 일정에도 대기 없이 바로 참석할 수 있어요.</p>
+		<p class="card"><b>2026년 11월 30일부터 포인트 적립이 중단됐어요.</b> 이미 모은 포인트와 우선참여권은 그대로 쓸 수 있지만, 새로 쌓이지는 않아요. 당일 취소·불참 감점은 계속 적용돼요.</p>
 	</header>
 
 	<section>
-		<h2>포인트 적립 조건</h2>
+		<h2>포인트가 바뀌는 조건</h2>
 		<div class="cond">
-			<div class="card">
-				<div class="head"><span class="n plus">+1</span><span>대기로 끝난 모임</span></div>
-				<dl>
-					<dt>조건</dt><dd>대기로 신청했는데 모임이 끝날 때까지 자리가 나지 않았을 때</dd>
-					<dt>제외</dt><dd>대기 중에 현장에서 합류한 경우(콕 제출이 확인되고 코트 명단에 오름)</dd>
-				</dl>
-			</div>
-			<div class="card">
-				<div class="head"><span class="n plus">+1</span><span>열리지 않은 모임</span></div>
-				<dl>
-					<dt>조건</dt><dd>신청(참석·늦참·대기)을 끝까지 유지했는데, 운영진이 <b>[경기 시작]</b>을 누르지 않고 끝난 모임. 인원이 모자라 무산된 주말벙이 대표적이에요.</dd>
-					<dt>제외</dt><dd>중간에 신청을 취소한 경우</dd>
-				</dl>
-			</div>
 			<div class="card">
 				<div class="head"><span class="n minus">−1</span><span>당일 취소</span></div>
 				<dl>
@@ -86,12 +73,10 @@ section { display: grid; gap: 12px; }
 			</div>
 		</div>
 		<ul class="common">
-			<li>당일 취소 감점만 대관 모임에 적용되고, 나머지는 모든 모임에 똑같이 적용돼요.</li>
-			<li>한 모임에서 쌓이는 건 최대 1점이에요. 0점 아래로는 내려가지 않고, 7점에서 멈춰요.</li>
+			<li>당일 취소 감점은 대관 모임에만, 불참 감점은 모든 모임에 적용돼요.</li>
+			<li>예전에는 대기로 끝난 모임·열리지 않은 모임마다 1점씩 쌓였지만, 지금은 적립되지 않아요. 0점 아래로는 내려가지 않아요.</li>
 			<li>게스트는 대상이 아니에요.</li>
 		</ul>
-		<img class="shot" src="img/01-waitlisted.png" alt="대기 중인 일정 카드의 '이 회차가 대기인 채로 마감되면 +1P (3/7)' 문구에 빨간 표시">
-		<p class="small">대기 중인 일정 카드에서 지금 점수를 볼 수 있어요.</p>
 	</section>
 
 	<section>
@@ -107,6 +92,7 @@ section { display: grid; gap: 12px; }
 		<ul class="common">
 			<li>한 모임에 2명까지 쓸 수 있어요. 정원에 여유가 있으면 묻지 않고 포인트도 쓰지 않아요.</li>
 			<li>경기가 시작되기 전에 취소하면(당일이어도) 7점을 돌려드려요. 모임이 취소·무산돼도 돌려드려요. 경기가 시작된 뒤 취소하거나 불참하면 돌려드리지 않아요(확정되고 1시간 안의 취소는 예외).</li>
+			<li>쓴 포인트를 돌려받지 못하면(경기 시작 뒤 취소·불참) 적립이 중단돼 다시 모을 수 없어요.</li>
 		</ul>
 	</section>
 

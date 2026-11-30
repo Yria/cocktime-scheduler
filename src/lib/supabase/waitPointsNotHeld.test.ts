@@ -784,3 +784,82 @@ it("시작 뒤 취소는 날짜가 바뀌었어도(당일 술어 false) 몰수",
 	await cancelSelf(1, false);
 	expect(await rows(1)).toEqual([{ kind: "spend", delta: -7, reason: "join" }]);
 });
+
+// 적립 중단(20261130000000) — 트랜잭션 안에서 올리고 afterEach 롤백으로 되돌린다(CREATE OR REPLACE 도 트랜잭션에 묶인다).
+// 위 케이스들은 중단 이전 규칙의 기록으로 그대로 둔다. 취소·삭제 훅은 예외를 warning 으로 삼키므로 원장 행으로 단정한다.
+describe("적립 중단(20261130000000)", () => {
+	beforeEach(async () => {
+		const stop = read("20261130000000_wait_points_earn_stop.sql");
+		await db.exec(stop);
+		await db.exec(stop); // 재적용 안전
+	});
+
+	it("시작된 회차 종료: 대기자 적립 없음 · 노쇼 −1 은 그대로 · 7점 알림 없음", async () => {
+		for (const n of [1, 2, 3]) await member(n);
+		await seedBalance(1, 6);
+		await seedBalance(2, 3);
+		await attend(1, "waitlisted");
+		await attend(2, "confirmed"); // 보드에 없음 → 노쇼
+		await attend(3, "confirmed");
+		await startBoard([3]);
+
+		await setStatus("closed");
+
+		expect(await rows(1)).toEqual([]);
+		expect(await balance(1)).toBe(6);
+		expect(await cached(1)).toBe(6);
+		expect(await readyCount(1)).toBe(0);
+		expect(await rows(2)).toEqual([{ kind: "penalty", delta: -1, reason: "noshow" }]);
+		expect(await balance(2)).toBe(2);
+	});
+
+	for (const path of ["closed", "cancelled", "deleted"] as const) {
+		it(`미진행 회차(${path}): 적립 없음 · 티켓 환원은 그대로`, async () => {
+			for (const n of [1, 2, 3]) await member(n);
+			await seedBalance(3, 6);
+			await attend(1, "confirmed");
+			await ticketHolder(2);
+			await attend(3, "waitlisted");
+
+			if (path === "deleted") await db.query("delete from sessions where id = $1", [S]);
+			else await setStatus(path);
+
+			expect(await rows(1)).toEqual([]);
+			expect(await balance(1)).toBe(0);
+			expect(await rows(2)).toEqual([
+				{ kind: "spend", delta: -7, reason: "join" },
+				{ kind: "refund", delta: 7, reason: "session_not_held" },
+			]);
+			expect(await balance(2)).toBe(7);
+			expect(await rows(3)).toEqual([]);
+			expect(await balance(3)).toBe(6);
+			expect(await readyCount(3)).toBe(0);
+		});
+	}
+
+	it("당일 취소 감점 환원(reversal)은 그대로 — 되찾은 7점엔 알림도 나간다", async () => {
+		await member(1);
+		await seedBalance(1, 7);
+		await attend(1, "confirmed");
+		await cancelSelf(1, true); // 7 → 6
+		await db.query("delete from notifications");
+
+		await setStatus("closed");
+
+		expect(await rows(1)).toEqual([
+			{ kind: "penalty", delta: -1, reason: "day_cancel" },
+			{ kind: "reversal", delta: 1, reason: "session_not_held" },
+		]);
+		expect(await balance(1)).toBe(7);
+		expect(await readyCount(1)).toBe(1);
+	});
+
+	it("이미 모은 7점으로 티켓을 쓰고, 시작 전 취소하면 돌려받는다", async () => {
+		await member(1);
+		await ticketHolder(1); // 7 적립 → spend −7
+		expect(await balance(1)).toBe(0);
+		await cancelSelf(1, false);
+		expect(await balance(1)).toBe(7);
+		expect(await cached(1)).toBe(7);
+	});
+});

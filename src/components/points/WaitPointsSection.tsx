@@ -15,12 +15,11 @@ import Spinner from "../shared/Spinner";
 const PREVIEW = 8;
 
 /**
- * 가점·감점 규칙 — 회원 매뉴얼(docs/member-guide/wait-points.html)의 '포인트 적립 조건'과 같은 내용.
+ * 가점·감점 규칙 — 회원 매뉴얼(docs/member-guide/wait-points.html)의 '포인트가 바뀌는 조건'과 같은 내용.
  * 서버 규칙(20260904000000 · 20260928000000 · 20260929000000 · 20260929010000)을 바꾸면 여기도 같이 고친다.
+ * 적립(+1: 대기로 끝난 모임 · 열리지 않은 모임)은 20261130000000 부터 중단돼 감점 규칙만 남았다.
  */
 const RULES: { delta: 1 | -1; title: string; detail: string }[] = [
-	{ delta: 1, title: "대기로 끝난 모임", detail: "대기로 신청했는데 끝날 때까지 자리가 나지 않았을 때. 현장에서 합류했다면 제외." },
-	{ delta: 1, title: "열리지 않은 모임", detail: "신청(참석·늦참·대기)을 끝까지 유지했는데 [경기 시작] 없이 끝났을 때. 중간에 취소했다면 제외." },
 	{ delta: -1, title: "당일 취소", detail: "대관 모임에서 참석 확정 상태로 당일에 직접 취소했을 때. 확정 후 1시간 안의 취소는 제외, 모임이 열리지 않으면 돌려드려요." },
 	{ delta: -1, title: "불참", detail: "참석 확정이었는데 끝날 때까지 콕 제출이 확인되지 않았거나 코트 명단에서 빠졌을 때." },
 ];
@@ -153,8 +152,8 @@ export default function WaitPointsSection() {
 				style={{ fontSize: 12, lineHeight: 1.55, marginTop: 8 }}
 			>
 				{hasTicket
-					? `우선참여권이 있어요. 만석인 일정에서 '참석하기'를 누르면 정원 외 자리로 바로 확정할 수 있어요(회차당 ${TICKET_SESSION_CAP}명까지). 쓰기 전까지 포인트는 더 쌓이지 않아요.`
-					: `${POINT_MAX}점을 모으면 우선참여권이 생겨요. 만석인 일정에도 정원 외 자리로 바로 참석할 수 있어요(회차당 ${TICKET_SESSION_CAP}명까지).`}
+					? `우선참여권이 있어요. 만석인 일정에서 '참석하기'를 누르면 정원 외 자리로 바로 확정할 수 있어요(회차당 ${TICKET_SESSION_CAP}명까지). 포인트 적립은 중단돼 돌려받지 못한 포인트는 다시 모을 수 없어요.`
+					: `포인트 적립은 중단됐어요. ${POINT_MAX}점이 있어야 우선참여권을 쓸 수 있는데, 이제 새로 쌓이지 않아요.`}
 			</p>
 
 			{loading && ledger.length === 0 ? (
@@ -272,7 +271,7 @@ export default function WaitPointsSection() {
 					))}
 				</ul>
 				<p className="text-faint" style={{ fontSize: 11.5, lineHeight: 1.55, margin: "6px 0 0" }}>
-					한 모임에서 쌓이는 건 최대 1점이고, 0점 아래로는 내려가지 않아요. 게스트는 대상이 아니에요.
+					새 적립은 중단됐어요. 우선참여권 반환과 감점 환원만 포인트를 돌려주고, 0점 아래로는 내려가지 않고, 게스트는 대상이 아니에요.
 				</p>
 			</div>
 		</div>
