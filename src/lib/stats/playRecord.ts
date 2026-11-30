@@ -180,6 +180,203 @@ export function summarizePlayRecord(
 	};
 }
 
+// ── 하이라이트(연속 기록의 날짜 범위 · 최고 기록 · 달 비교) ─────────────────────────
+
+/** 이어진 참여 한 줄 — 길이(일 또는 주)와 그 줄의 첫·마지막 참여일 */
+export interface PlayRun {
+	length: number;
+	start: string;
+	end: string;
+}
+
+export interface MonthTotal {
+	/** 'YYYY-MM' */
+	month: string;
+	days: number;
+	games: number;
+}
+
+export interface PlayHighlights {
+	/** 오늘(없으면 어제)까지 이어진 날 연속. 둘 다 없으면 null */
+	currentDayRun: PlayRun | null;
+	/** 가장 긴 날 연속 — 길이가 같으면 최근 것 */
+	bestDayRun: PlayRun | null;
+	/** 이번 주(없으면 지난주)까지 이어진 주 연속. start = 첫 주의 첫 참여일, end = 마지막 참여일 */
+	currentWeekRun: PlayRun | null;
+	/** 가장 긴 주 연속 — 길이가 같으면 최근 것 */
+	bestWeekRun: PlayRun | null;
+	/** 경기를 가장 많이 한 날 — 같으면 최근 날 */
+	bestDay: { date: string; games: number } | null;
+	/** 가장 많이 나온 달 — 같으면 경기 수, 그래도 같으면 최근 달 */
+	bestMonth: MonthTotal | null;
+	thisMonth: MonthTotal;
+	/** 오늘이 속한 달의 바로 전달(1월이면 전년 12월) */
+	lastMonth: MonthTotal;
+	/** 참여가 있었던 달만, 오름차순 */
+	months: MonthTotal[];
+	/** 마지막 참여일부터 오늘까지 지난 날 수. 오늘 나왔으면 0, 기록이 없으면 null */
+	daysSinceLast: number | null;
+	/** 이번 주(오늘이 속한 월~일)에 나온 날이 있는가 — '이번 주에도 나오면 N주 연속' 안내를 가른다 */
+	thisWeekPlayed: boolean;
+}
+
+/** 'YYYY-MM' 의 전달 */
+function prevMonth(ym: string): string {
+	const [y, m] = ym.split("-").map(Number);
+	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/**
+ * 오름차순 키를 간격 step 으로 이어진 줄들로 묶는다. 각 줄 = [첫 키, 마지막 키].
+ * (keys 는 날 번호 또는 주의 월요일 번호)
+ */
+function runsOf(sorted: number[], step: number): [number, number][] {
+	const out: [number, number][] = [];
+	for (const k of sorted) {
+		const last = out.at(-1);
+		if (last && k - last[1] === step) last[1] = k;
+		else out.push([k, k]);
+	}
+	return out;
+}
+
+/**
+ * 기록 탭 하이라이트 — summarizePlayRecord 와 같은 입력 정리 규칙(형식 오류·0경기·오늘 뒤 버림, 같은 날 합침).
+ * 연속 기록마다 날짜 범위를 함께 돌려줘 화면이 '최장 4일 · 9월 1일 ~ 4일'처럼 근거를 보일 수 있게 한다.
+ */
+export function summarizeHighlights(
+	days: PlayDay[],
+	today: string,
+): PlayHighlights {
+	const todayN = dayNum(today);
+	const thisYm = today.slice(0, 7);
+	const empty = (month: string): MonthTotal => ({ month, days: 0, games: 0 });
+	const out: PlayHighlights = {
+		currentDayRun: null,
+		bestDayRun: null,
+		currentWeekRun: null,
+		bestWeekRun: null,
+		bestDay: null,
+		bestMonth: null,
+		thisMonth: empty(thisYm),
+		lastMonth: empty(prevMonth(thisYm)),
+		months: [],
+		daysSinceLast: null,
+		thisWeekPlayed: false,
+	};
+	if (!Number.isFinite(todayN)) return out;
+	const { games, keys } = normalize(days, todayN);
+	if (keys.length === 0) return out;
+
+	// 날 연속 — 같은 길이면 뒤(최근) 줄이 이긴다.
+	const dayRuns = runsOf(keys, 1);
+	const toDayRun = ([a, b]: [number, number]): PlayRun => ({
+		length: b - a + 1,
+		start: ymdOf(a),
+		end: ymdOf(b),
+	});
+	let bestD = dayRuns[0];
+	for (const r of dayRuns) if (r[1] - r[0] >= bestD[1] - bestD[0]) bestD = r;
+	out.bestDayRun = toDayRun(bestD);
+	const lastD = dayRuns[dayRuns.length - 1];
+	if (lastD[1] === todayN || lastD[1] === todayN - 1)
+		out.currentDayRun = toDayRun(lastD);
+
+	// 주 연속 — 주의 첫·마지막 참여일을 기억해 범위를 실제 참여일로 말한다.
+	const weekFirst = new Map<number, number>();
+	const weekLast = new Map<number, number>();
+	for (const n of keys) {
+		const w = mondayOf(n);
+		if (!weekFirst.has(w)) weekFirst.set(w, n);
+		weekLast.set(w, n);
+	}
+	const weekRuns = runsOf([...weekFirst.keys()], 7);
+	const toWeekRun = ([a, b]: [number, number]): PlayRun => ({
+		length: (b - a) / 7 + 1,
+		start: ymdOf(weekFirst.get(a) ?? a),
+		end: ymdOf(weekLast.get(b) ?? b),
+	});
+	let bestW = weekRuns[0];
+	for (const r of weekRuns) if (r[1] - r[0] >= bestW[1] - bestW[0]) bestW = r;
+	out.bestWeekRun = toWeekRun(bestW);
+	const thisWeek = mondayOf(todayN);
+	const lastW = weekRuns[weekRuns.length - 1];
+	if (lastW[1] === thisWeek || lastW[1] === thisWeek - 7)
+		out.currentWeekRun = toWeekRun(lastW);
+
+	// 최고의 날 · 달별 합계
+	const months = new Map<string, MonthTotal>();
+	for (const n of keys) {
+		const g = games.get(n) ?? 0;
+		if (!out.bestDay || g >= out.bestDay.games)
+			out.bestDay = { date: ymdOf(n), games: g };
+		const ym = ymdOf(n).slice(0, 7);
+		const m = months.get(ym) ?? empty(ym);
+		m.days++;
+		m.games += g;
+		months.set(ym, m);
+	}
+	// 달은 오름차순으로 들어왔다 — 같은 값이면 뒤(최근) 달이 이긴다.
+	for (const m of months.values()) {
+		const b = out.bestMonth;
+		if (!b || m.days > b.days || (m.days === b.days && m.games >= b.games))
+			out.bestMonth = { ...m };
+	}
+	out.months = [...months.values()].map((m) => ({ ...m }));
+	out.thisMonth = { ...(months.get(thisYm) ?? empty(thisYm)) };
+	const lastYm = prevMonth(thisYm);
+	out.lastMonth = { ...(months.get(lastYm) ?? empty(lastYm)) };
+	out.daysSinceLast = todayN - keys[keys.length - 1];
+	out.thisWeekPlayed = mondayOf(keys[keys.length - 1]) === thisWeek;
+	return out;
+}
+
+// ── 표시 도우미 ────────────────────────────────────────────────────────────────
+
+const WEEKDAYS = "일월화수목금토";
+
+/** 'YYYY-MM-DD' → 요일 한 글자('일'…'토'). 문자열에서 바로 계산한다(기기 시간대 영향 없음) */
+export function weekdayOf(ymd: string): string {
+	const n = dayNum(ymd);
+	return Number.isFinite(n) ? WEEKDAYS[new Date(n * DAY_MS).getUTCDay()] : "";
+}
+
+/** 'YYYY-MM-DD' → '9월 1일'. today 와 해가 다르면 '2025년 9월 1일' */
+export function shortDate(ymd: string, today: string): string {
+	const [y, m, d] = ymd.split("-").map(Number);
+	const md = `${m}월 ${d}일`;
+	return ymd.slice(0, 4) === today.slice(0, 4) ? md : `${y}년 ${md}`;
+}
+
+/** 지난 날 수 → '오늘' · '어제' · 'N일 전' */
+export function daysAgoLabel(n: number): string {
+	if (n <= 0) return "오늘";
+	if (n === 1) return "어제";
+	return `${n.toLocaleString("ko-KR")}일 전`;
+}
+
+/** 'YYYY-MM' → '9월'. today 와 해가 다르면 '2025년 9월' */
+export function monthName(ym: string, today: string): string {
+	const [y, m] = ym.split("-").map(Number);
+	return ym.slice(0, 4) === today.slice(0, 4) ? `${m}월` : `${y}년 ${m}월`;
+}
+
+/**
+ * 날짜 범위 → '9월 1일 ~ 4일'(같은 달) · '9월 14일 ~ 10월 1일' · 해가 다르면 양쪽에 해.
+ * 같은 날이면 날짜 하나.
+ */
+export function dateRange(start: string, end: string, today: string): string {
+	if (start === end) return shortDate(start, today);
+	if (start.slice(0, 4) !== end.slice(0, 4)) {
+		return `${fullDate(start)} ~ ${fullDate(end)}`;
+	}
+	const head = shortDate(start, today);
+	if (start.slice(0, 7) === end.slice(0, 7))
+		return `${head} ~ ${Number(end.slice(8, 10))}일`;
+	const [, m, d] = end.split("-").map(Number);
+	return `${head} ~ ${m}월 ${d}일`;
+}
+
 /**
  * 잔디 격자 — 열 = 주(월요일 시작), 행 = 월…일.
  * 시작 = max(오늘 − 52주 + 1일, 클럽 첫 경기일 ?? 내 첫 참여일 ?? 오늘)이 속한 주의 월요일.

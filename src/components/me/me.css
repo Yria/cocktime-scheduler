@@ -4,7 +4,7 @@
      (.accounting-screen)의 --ac-* 를 쓰므로 이 파일의 변수와 섞이지 않는다.
    - 카드에 좌측 색 보더를 두지 않는다(승패는 왼쪽 칩 글자로 말한다).
    - 화면 셸은 AppScreen(body 자연 스크롤). 여기서 높이 고정·내부 스크롤을 만들지 않는다.
-     예외는 참여 잔디의 '가로' 스크롤 하나뿐(.me-grass-scroll — 52주가 폰 폭에 안 들어간다).
+     예외는 참여 잔디의 '가로' 스크롤 하나뿐(.mr-grass-scroll — 52주가 폰 폭에 안 들어간다).
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .me-page {
@@ -15,13 +15,6 @@
 	--me-down: #b83a32;
 	/* 등급 진행 막대 — 기본(브론즈), 아래 data-tier 가 바꾼다. TierFrame 금속색의 가운데 톤 */
 	--me-tier: #b5763f;
-	/* 참여 잔디 — 초록 한 색의 명도 단계(0 = 트랙색). dataviz 검증기 --ordinal 통과:
-	   라이트 #fff 위 첫 단 2.12:1, 다크 #1c1c1e 위 전부 통과. 다크는 밝을수록 많음. */
-	--me-grass-0: var(--seg-track-deep);
-	--me-grass-1: #6fc480;
-	--me-grass-2: #3fa45a;
-	--me-grass-3: #2a8044;
-	--me-grass-4: #1b5a2f;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
@@ -29,11 +22,6 @@
 	word-break: keep-all;
 }
 .dark .me-page {
-	--me-grass-0: var(--seg-track-deep);
-	--me-grass-1: #1f7a43;
-	--me-grass-2: #2a9a52;
-	--me-grass-3: #3fc566;
-	--me-grass-4: #7ee59a;
 	--me-win-bg: rgba(255, 200, 60, 0.16);
 	--me-win-ink: #f6c453;
 	--me-up: #58d093;
@@ -379,185 +367,502 @@
 	padding: 18px 16px;
 }
 
-/* ── 개인 경기 기록 ─────────────────────────────────────────────────────── */
-.me-play {
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   개인 경기 기록(승패 기록이 닫혀 있을 때의 '기록' 탭 + 그 위 히어로) — .mr-* 만 쓴다.
+   승패 기록 쪽(.me-hero* · .me-stats · .me-rec* · .me-pips)과 클래스를 나누지 않는다.
+   - 위계: 한 문장 요약(큰 숫자) → 잔디(요약의 근거) → 연속 기록(숫자 하나) → 숫자 몇 줄.
+   - 카드는 앱 공용 카드 토큰(--card-lq-bg · --card-lq-border, 반경 14px = .me-notice · .me-profile)을
+     써서 회비·정보 수정 탭과 같은 면으로 보인다. 버튼도 공용 .btn-lq-secondary.
+   - 강조색은 초록 하나(잔디와 같은 계열). 글자는 톤 토큰만 쓰고, 초록 글자는 '진행 중'·'최다' 딱지와
+     '이번 주에도 나오면…' 한 줄뿐.
+   - 잔디 색: 초록 한 색의 명도 단계, dataviz 검증기 --ordinal 통과(라이트 #fff 위 첫 단 2.07:1,
+     다크 #1c1c1e 위 2.28:1). 0단(빈 날)은 카드 위 불투명 회색 — 라이트에선 조용히, 다크에서도 보이게.
+     1단 대 0단 대비 1.83(라이트)·1.84(다크).
+   ═══════════════════════════════════════════════════════════════════════════ */
+.mr-play {
+	--mr-accent: #0b6e45; /* 딱지 글자 — 틴트 위 5.5:1 */
+	--mr-accent-soft: rgba(14, 128, 80, 0.1);
+	--mr-hair: rgba(15, 23, 36, 0.07);
+	--mr-skel: rgba(15, 23, 36, 0.06);
+	--mr-bubble: #1b222c;
+	--mr-grass-0: #eef1f4;
+	--mr-grass-1: #5dc890;
+	--mr-grass-2: #25a76c;
+	--mr-grass-3: #0e8050;
+	--mr-grass-4: #0f5a38;
+}
+.dark .mr-play {
+	--mr-accent: #6adfa1;
+	--mr-accent-soft: rgba(106, 223, 161, 0.13);
+	--mr-hair: rgba(255, 255, 255, 0.08);
+	--mr-skel: rgba(255, 255, 255, 0.07);
+	--mr-bubble: #3a3b40;
+	--mr-grass-0: #2c2d30;
+	--mr-grass-1: #206040;
+	--mr-grass-2: #27885a;
+	--mr-grass-3: #37b378;
+	--mr-grass-4: #6adfa1;
+}
+
+/* ── 탭 본문 ───────────────────────────────────────────────────────────── */
+.mr-play {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
+	padding-top: 6px;
 }
-.me-streak {
-	display: grid;
-	grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+.mr-card {
+	position: relative; /* 잔디 말풍선의 기준 상자 */
 	background: var(--card-lq-bg);
 	border: 1px solid var(--card-lq-border);
 	border-radius: 14px;
-	padding: 14px 16px;
-	column-gap: 14px;
+	padding: 20px 20px 20px;
 }
-.me-streak-side {
-	border-left: 1px solid var(--card-lq-border);
-	padding-left: 14px;
+.mr-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
 }
-.me-streak-label {
-	font-size: 12px;
-	font-weight: 650;
-}
-.me-streak-value {
-	margin-top: 2px;
-	font-size: 15px;
+.mr-card-title {
+	font-size: 17px;
 	font-weight: 700;
-	line-height: 1.25;
-}
-.me-streak-value > b {
-	font-size: 28px;
-	font-weight: 800;
 	letter-spacing: -0.02em;
-	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+	color: var(--tone-strong);
+}
+
+/* 한 문장 요약 — 숫자는 크게, 말은 작게. 숫자는 비례 숫자(큰 글자에서 tabular 는 헐거워 보인다) */
+/* 좌우 여백 0 — 탭 막대·카드 가장자리와 같은 세로선(20px 거터)에 글자를 맞춘다 */
+.mr-summary {
+	padding: 4px 0 14px;
+}
+.mr-headline {
+	display: flex;
+	flex-direction: column;
+	color: var(--tone-strong);
+	font-weight: 650;
+	letter-spacing: -0.025em;
+}
+.mr-headline-lead {
+	margin-bottom: 2px;
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--tone-muted);
+}
+.mr-headline-line {
+	font-size: 23px;
+	line-height: 1.22;
+}
+.mr-summary-sub {
+	margin-top: 10px;
+	font-size: 15px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	color: var(--tone-muted);
+}
+.mr-num-xl {
+	font-size: 46px;
+	font-weight: 700;
+	letter-spacing: -0.04em;
 	margin-right: 1px;
 }
-.me-streak-idle {
-	padding: 7px 0 4px;
+
+/* 연속 기록 — 큰 숫자 위에 단위 이름('매주 참여')을 붙여, 아래 '연속 참여'(날) 줄과 섞이지 않게 한다 */
+.mr-streak {
+	margin-top: 14px;
+}
+.mr-streak-caption {
 	font-size: 14px;
-}
-.me-streak-week {
-	margin-top: 2px;
-	padding: 8px 0 4px;
-	font-size: 17px;
-	font-weight: 800;
-	font-variant-numeric: tabular-nums;
-}
-.me-streak-sub {
-	margin-top: 2px;
-	font-size: 12px;
 	font-weight: 600;
+	letter-spacing: -0.01em;
+	line-height: 20px;
+	color: var(--tone-muted);
 }
-.me-month {
+.mr-streak-next {
+	margin-top: 4px;
+	font-size: 14.5px;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	line-height: 1.45;
+	color: var(--mr-accent);
+}
+.mr-streak-figure {
+	margin-top: 4px;
+	display: flex;
+	align-items: baseline;
+	font-size: 20px;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	line-height: 1.1;
+	color: var(--tone-strong);
+}
+.mr-num-lg {
+	font-size: 38px;
+	font-weight: 700;
+	letter-spacing: -0.035em;
+	margin-right: 1px;
+}
+.mr-streak-prefix {
+	margin-right: 7px;
+	font-size: 16px;
+	font-weight: 700;
+	color: var(--tone-muted);
+}
+.mr-streak-note {
+	margin-top: 6px;
+	font-size: 15px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	line-height: 1.45;
+	color: var(--tone-muted);
+}
+
+/* 이름 — 값 줄(연속 참여 아래 · 한눈에 보기) */
+.mr-rows {
+	margin-top: 8px;
+}
+.mr-rows-ruled {
+	margin-top: 18px;
+	padding-top: 4px;
+	border-top: 1px solid var(--mr-hair);
+}
+.mr-row {
 	display: flex;
 	justify-content: space-between;
-	align-items: baseline;
-	padding: 0 2px;
-	font-size: 14px;
-	font-weight: 650;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 11px 0;
 }
-.me-month > strong {
-	font-weight: 800;
-	font-variant-numeric: tabular-nums;
+.mr-rows-ruled > .mr-row:last-child,
+.mr-rows > .mr-row:last-child {
+	padding-bottom: 0;
 }
-.me-grass-card {
-	background: var(--card-lq-bg);
-	border: 1px solid var(--card-lq-border);
-	border-radius: 14px;
-	padding: 14px 14px 12px;
+.mr-row > dt {
+	flex: none;
+	font-size: 15px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	line-height: 22px;
+	color: var(--tone-muted);
 }
-.me-grass-title {
-	font-size: 14px;
-	font-weight: 750;
-	margin-bottom: 10px;
-}
-.me-grass {
-	--cell: 12px;
-	--gap: 3px;
-}
-.me-grass-body {
+.mr-row > dd {
+	min-width: 0;
 	display: flex;
-	gap: 4px;
+	flex-direction: column;
+	align-items: flex-end;
+	text-align: right;
 }
-/* 요일 라벨 — 스크롤 밖에 고정. 첫 칸(빈 span)은 달 라벨 줄 높이 */
-.me-grass-rows {
+.mr-row-value {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 16px;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	line-height: 22px;
+	color: var(--tone-strong);
+}
+.mr-row-sub {
+	margin-top: 2px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--tone-muted);
+}
+/* 진행 중 · 최다 — 초록은 여기서만 글자색으로 쓴다(낱말이 뜻을 말하고 색은 거든다) */
+.mr-live {
+	display: inline-flex;
+	align-items: center;
+	height: 20px;
+	padding: 0 7px;
+	border-radius: 99px;
+	background: var(--mr-accent-soft);
+	color: var(--mr-accent);
+	font-size: 11.5px;
+	font-weight: 700;
+	letter-spacing: 0;
+}
+
+/* ── 참여 잔디 ─────────────────────────────────────────────────────────── */
+.mr-grass-card .mr-card-head {
+	margin-bottom: 16px;
+}
+.mr-grass-body {
+	display: flex;
+	align-items: flex-start;
+}
+/* 요일 라벨 — 스크롤 밖에 고정. 달 라벨 줄 높이만큼 내려 칸 줄과 맞춘다 */
+.mr-grass-days {
 	flex: none;
 	display: grid;
-	grid-template-rows: 14px repeat(7, var(--cell));
+	grid-template-rows: repeat(7, var(--cell));
 	row-gap: var(--gap);
-	font-size: 10px;
-	font-weight: 600;
+	padding-top: 20px;
+	padding-right: 4px;
+	font-size: 11px;
+	font-weight: 500;
 	line-height: var(--cell);
-	color: var(--tone-faint);
+	color: var(--tone-muted);
 }
-.me-grass-scroll {
+/* 폭을 재는 자리. 스크롤러는 '정수 개의 주' 폭이라 남는 몇 px 은 요일 라벨 쪽으로 간다 */
+.mr-grass-track {
+	flex: 1 1 0;
 	min-width: 0;
-	flex: 1;
+	display: flex;
+	justify-content: flex-end;
+}
+.mr-grass-scroll {
+	max-width: 100%;
 	overflow-x: auto;
 	overflow-y: hidden;
+	padding: 0 var(--pad) var(--pad);
+	scroll-snap-type: x mandatory;
+	scroll-padding: 0 var(--pad);
 	overscroll-behavior-x: contain;
 	scrollbar-width: none;
 	-webkit-overflow-scrolling: touch;
+	border-radius: 6px;
 }
-.me-grass-scroll::-webkit-scrollbar {
+.mr-grass-scroll::-webkit-scrollbar {
 	display: none;
 }
-.me-grass-grid {
+/* 넘겨 볼 주가 남은 쪽만 흐리게 — 가장자리 열 하나(흐림 폭 = 열 간격)를 걸쳐 '더 있다'를 알린다.
+   JS 가 스크롤 위치로 켜고, 그 열에 걸친 달 라벨은 감춘다(반쯤 지워진 글자가 다른 달로 읽히지 않게) */
+.mr-grass-scroll[data-more-left] {
+	-webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--pitch));
+	mask-image: linear-gradient(to right, transparent 0, #000 var(--pitch));
+}
+.mr-grass-scroll[data-more-right] {
+	-webkit-mask-image: linear-gradient(to left, transparent 0, #000 var(--pitch));
+	mask-image: linear-gradient(to left, transparent 0, #000 var(--pitch));
+}
+.mr-grass-scroll[data-more-left][data-more-right] {
+	-webkit-mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		#000 var(--pitch),
+		#000 calc(100% - var(--pitch)),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		#000 var(--pitch),
+		#000 calc(100% - var(--pitch)),
+		transparent 100%
+	);
+}
+.mr-grass-scroll:focus-visible {
+	outline: 2px solid var(--ios-blue);
+	outline-offset: 2px;
+}
+.mr-grass-grid {
 	display: inline-flex;
-	gap: var(--gap);
-	/* 고른 칸 테두리(outline 2px + offset 1px)가 스크롤 영역 가장자리에서 잘리지 않게 */
-	padding: 0 3px 3px;
+	flex-direction: column;
+	vertical-align: top;
 }
-.me-grass-col {
-	display: grid;
-	grid-template-rows: 14px repeat(7, var(--cell));
-	row-gap: var(--gap);
-	width: var(--cell);
+/* 달 라벨 — 열 위에 절대 위치. 격자 폭에서 잘라 스크롤 폭을 늘리지 않고, 온전히 보이는 것만 남긴다(JS) */
+.mr-grass-months {
+	position: relative;
+	height: 20px;
+	overflow: hidden;
 }
-/* 달 라벨은 칸 폭(12px)보다 넓다 — 오른쪽으로 넘쳐 다음 열 위에 걸친다 */
-.me-grass-month {
-	font-size: 10px;
-	font-weight: 600;
-	line-height: 12px;
+.mr-grass-months > span {
+	position: absolute;
+	top: 0;
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 14px;
 	white-space: nowrap;
-	color: var(--tone-faint);
-	overflow: visible;
+	color: var(--tone-muted);
 }
-.me-grass-cell {
+.mr-grass-months > span[data-off] {
+	visibility: hidden;
+}
+.mr-grass-cols {
+	display: flex;
+	gap: var(--gap);
+	cursor: pointer;
+	-webkit-user-select: none;
+	user-select: none;
+}
+.mr-grass[data-ghost] .mr-grass-cols {
+	cursor: default;
+}
+.mr-grass-col {
+	display: grid;
+	grid-template-rows: repeat(7, var(--cell));
+	row-gap: var(--gap);
+	scroll-snap-align: start;
+}
+.mr-grass-cell {
 	display: block;
 	width: var(--cell);
 	height: var(--cell);
-	border-radius: 3px;
-	background: var(--me-grass-0);
+	border-radius: 4px;
+	background: var(--mr-grass-0);
 }
-.me-grass-cell[data-level="1"] { background: var(--me-grass-1); }
-.me-grass-cell[data-level="2"] { background: var(--me-grass-2); }
-.me-grass-cell[data-level="3"] { background: var(--me-grass-3); }
-.me-grass-cell[data-level="4"] { background: var(--me-grass-4); }
-.me-grass-cell[data-future] {
+.mr-grass-cell[data-level="1"] { background: var(--mr-grass-1); }
+.mr-grass-cell[data-level="2"] { background: var(--mr-grass-2); }
+.mr-grass-cell[data-level="3"] { background: var(--mr-grass-3); }
+.mr-grass-cell[data-level="4"] { background: var(--mr-grass-4); }
+.mr-grass-cell[data-future] {
 	background: transparent;
 }
-.me-grass-grid .me-grass-cell[data-date] {
-	cursor: pointer;
+/* 오늘 — 안쪽 테두리(고른 칸의 바깥 고리와 겹치지 않게) */
+.mr-grass-cell[data-today]:not([data-picked]) {
+	box-shadow: inset 0 0 0 1.5px var(--mr-accent);
 }
-.me-grass-cell[data-picked] {
-	outline: 2px solid var(--tone-strong);
-	outline-offset: 1px;
+/* 고른 칸 — 카드색 틈 + 진한 고리. 스크롤러 안쪽 여백(3px) 안에 들어가 잘리지 않는다 */
+.mr-grass-cell[data-picked] {
+	box-shadow:
+		0 0 0 1.5px var(--card-lq-bg),
+		0 0 0 3px var(--tone-strong);
 }
-.me-grass-foot {
+/* 말풍선 — 카드(.mr-card) 기준 절대 위치. 위치·꼬리는 JS 가 카드 안으로 맞춘다 */
+.mr-grass-bubble {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 2;
 	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 8px;
-	margin-top: 10px;
+	flex-direction: column;
+	gap: 1px;
+	padding: 8px 12px 9px;
+	border-radius: 12px;
+	background: var(--mr-bubble);
+	color: #fff;
+	white-space: nowrap;
+	pointer-events: none;
+	box-shadow: 0 8px 24px rgba(15, 23, 36, 0.2);
+	animation: mr-bubble-in 0.14s ease-out;
 }
-.me-grass-caption {
-	min-width: 0;
+@keyframes mr-bubble-in {
+	from {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.mr-grass-bubble {
+		animation: none;
+	}
+}
+.mr-grass-bubble > strong {
+	font-size: 15px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	line-height: 1.3;
+}
+.mr-grass-bubble > span {
 	font-size: 12px;
-	font-weight: 650;
-	color: var(--tone-muted);
-	font-variant-numeric: tabular-nums;
+	font-weight: 500;
+	opacity: 0.72;
 }
-.me-grass-legend {
+.mr-grass-bubble::after {
+	content: "";
+	position: absolute;
+	left: var(--caret, 50%);
+	bottom: -4px;
+	width: 10px;
+	height: 10px;
+	border-radius: 2px;
+	background: inherit;
+	transform: translateX(-50%) rotate(45deg);
+}
+.mr-grass-bubble[data-below]::after {
+	top: -4px;
+	bottom: auto;
+}
+.mr-grass-bubble[data-hidden] {
+	visibility: hidden;
+}
+.mr-grass-legend {
 	flex: none;
 	display: inline-flex;
 	align-items: center;
 	gap: 3px;
-	font-size: 10.5px;
-	font-weight: 600;
-	color: var(--tone-faint);
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--tone-muted);
 }
-.me-grass-legend > .me-grass-cell {
-	--cell: 10px;
-	border-radius: 2px;
+.mr-grass-legend > .mr-grass-cell {
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
 }
-.me-grass-legend > span:first-child { margin-right: 2px; }
-.me-grass-legend > span:last-child { margin-left: 2px; }
-.me-play-first {
+.mr-grass-legend > span:first-child {
+	margin-right: 3px;
+}
+.mr-grass-legend > span:last-child {
+	margin-left: 3px;
+}
+
+/* ── 불러오는 중 · 오류 · 빈 기록 ──────────────────────────────────────── */
+.mr-state {
 	text-align: center;
-	font-size: 12px;
-	font-weight: 600;
+	padding: 28px 20px 26px;
+}
+.mr-state-title {
+	font-size: 17px;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	color: var(--tone-strong);
+}
+.mr-state-body {
+	margin-top: 6px;
+	font-size: 14.5px;
+	line-height: 1.5;
+	color: var(--tone-muted);
+}
+.mr-state-empty {
+	padding-top: 22px;
+}
+.mr-state-empty .mr-grass {
+	margin-bottom: 20px;
+}
+/* 버튼은 공용 .btn-lq-secondary(회비 탭 '다시 확인'과 같은 알약) — 여기선 자리·크기만 맞춘다 */
+.mr-state .btn-lq-secondary {
+	margin-top: 16px;
+	min-height: 40px;
+	padding: 8px 18px;
+}
+.mr-state .btn-lq-secondary:disabled {
+	opacity: 0.5;
+}
+.mr-state .btn-lq-secondary:focus-visible {
+	outline: 2px solid var(--ios-blue);
+	outline-offset: 2px;
+}
+.mr-skel-summary,
+.mr-skel-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.mr-skel-summary {
+	padding: 6px 0 18px;
+}
+.mr-skel-summary > i,
+.mr-skel-card > i {
+	display: block;
+	height: 14px;
+	border-radius: 8px;
+	background: var(--mr-skel);
+	animation: mr-pulse 1.4s ease-in-out infinite;
+}
+.mr-skel-tall {
+	min-height: 220px;
+}
+@keyframes mr-pulse {
+	50% {
+		opacity: 0.5;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.mr-skel-summary > i,
+	.mr-skel-card > i {
+		animation: none;
+	}
 }
