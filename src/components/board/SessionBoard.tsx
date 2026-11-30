@@ -159,7 +159,7 @@ export default function SessionBoard() {
 			<EditorTakenNotice />
 			<AdminCoverageNotice />
 			<ProposalCourtDialog />
-			{/* 경기완료 → 승패 입력(편집자·자기 코트 회원 공통). 보기 전용이어도 회원 경로가 있어 isEditor 로 감추지 않는다. */}
+			{/* 경기완료 → 승패 입력(편집자·자기 코트 회원 공통, MATCH_RESULT_ENABLED 일 때) / 꺼져 있으면 회원 확인 창만. 보기 전용이어도 회원 경로가 있어 isEditor 로 감추지 않는다. */}
 			<MatchCompleteFlow />
 			<DebugMatchModal />
 		</div>

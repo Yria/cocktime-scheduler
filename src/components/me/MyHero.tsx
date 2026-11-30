@@ -1,4 +1,5 @@
 import { ELO } from "../../lib/rating/elo";
+import { MATCH_RESULT_ENABLED } from "../../lib/rating/featureFlag";
 import {
 	isPlacement,
 	nextTier,
@@ -28,11 +29,27 @@ interface Props {
  * 내 정보 상단 — 등급 테두리 아바타 + 이름 + 등급/점수 + 승·패·승률.
  * 등급은 '표시용'(docs/MATCH_RESULT_ELO_SPEC.md §0)이라 숫자보다 테두리 모양이 주인공이다.
  * 점수를 못 읽었으면(my=null) 테두리·숫자를 감춘다 — 틀린 등급을 보여주느니 없는 편이 낫다.
+ *
+ * 승패 기록이 닫혀 있으면(MATCH_RESULT_ENABLED=false, 2026-11-30) 아바타 + 이름만 그린다
+ * (첫 참여일 등은 기록 탭이 보여준다).
+ * 등급 테두리·승패 칸·'승패를 기록한 경기가…' 안내는 전부 숨긴다.
  */
 export default function MyHero({ name, gender, memberId, my, myLoading }: Props) {
 	const avatar = (
 		<PlayerAvatar name={name} gender={gender} photoId={memberId} size={AV} ringWidth={3} />
 	);
+	if (!MATCH_RESULT_ENABLED) {
+		return (
+			<section className="me-hero" aria-label="내 프로필">
+				<span className="me-hero-avatar" style={{ "--me-pad": "0px" } as React.CSSProperties}>
+					{avatar}
+				</span>
+				<div className="min-w-0">
+					<p className="me-hero-name text-strong">{name}</p>
+				</div>
+			</section>
+		);
+	}
 	if (!my) {
 		return (
 			<section className="me-hero" aria-label="내 등급">

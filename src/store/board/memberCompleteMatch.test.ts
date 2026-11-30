@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Court, SessionPlayer } from "../../types";
 
 // 실제 보드 store 로 회원 완료 경로(§3.4)를 끝까지 돌린다 — 편집자가 아닌 회원의 편성 계획이 실제 액션(autoFillEmptyCourts)을
@@ -6,7 +6,11 @@ import type { Court, SessionPlayer } from "../../types";
 const h = vi.hoisted(() => ({
 	session: {} as Record<string, unknown>,
 	memberComplete: vi.fn(), commit: vi.fn(), save: vi.fn(), load: vi.fn(), applied: vi.fn(),
+	flag: true,
 }));
+
+// 승패 기록은 꺼 두었지만(featureFlag) 이 파일은 켜진 경로를 계속 지킨다. 꺼진 경로는 아래 describe 에서 따로.
+vi.mock("../../lib/rating/featureFlag", () => ({ get MATCH_RESULT_ENABLED() { return h.flag; } }));
 
 vi.mock("../sessionStore", () => ({
 	useSessionStore: { getState: () => h.session },
@@ -40,6 +44,7 @@ function player(id: string, extra: Partial<SessionPlayer> = {}): SessionPlayer {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	h.flag = true;
 	const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
 	h.session = {
 		isEditor: false, multiEditor: false, cockCheckEnabled: true, restingIds: [], groupHistory: [], lastGameType: {},
@@ -189,5 +194,29 @@ describe("completeMatchAsMember", () => {
 		// 서버가 1번을 골랐다 — 로컬 보드도 그 편성이다.
 		expect([...useBoardStore.getState().drafts.get("court-1")!.anchorMemberIds].sort()).toEqual([...court(payloads[1])].sort());
 		expect(claimEdit()).toBe(false);
+	});
+});
+
+describe("requestCompleteMatch — 승패 기록 꺼짐", () => {
+	const realCompleteMatch = useBoardStore.getState().completeMatch;
+	afterEach(() => useBoardStore.setState({ completeMatch: realCompleteMatch }));
+
+	it("editor completes directly without opening a dialog", () => {
+		h.flag = false;
+		h.session.isEditor = true;
+		const completeMatch = vi.fn(async () => {});
+		useBoardStore.setState({ completeMatch });
+		useBoardStore.getState().requestCompleteMatch(1);
+		expect(completeMatch).toHaveBeenCalledExactlyOnceWith(1);
+		expect(useBoardStore.getState().completeRequest).toBeNull();
+	});
+
+	it("member still opens the (confirm) request in member mode", () => {
+		h.flag = false;
+		const completeMatch = vi.fn(async () => {});
+		useBoardStore.setState({ completeMatch });
+		useBoardStore.getState().requestCompleteMatch(1);
+		expect(completeMatch).not.toHaveBeenCalled();
+		expect(useBoardStore.getState().completeRequest).toEqual({ courtId: 1, matchId: "M1", mode: "member" });
 	});
 });

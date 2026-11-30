@@ -20,6 +20,17 @@ const h = vi.hoisted(() => ({
 	ratingSubmit: vi.fn(),
 	submitMatchResult: vi.fn(),
 	toast: vi.fn(),
+	flag: true,
+	confirmProps: null as unknown,
+}));
+
+// 승패 기록은 꺼 두었지만(featureFlag) 기존 테스트는 켜진 경로를 계속 지킨다. 꺼진 경로는 마지막 describe.
+vi.mock("../../lib/rating/featureFlag", () => ({ get MATCH_RESULT_ENABLED() { return h.flag; } }));
+vi.mock("../common/ConfirmDialog", () => ({
+	default: (props: unknown) => {
+		h.confirmProps = props;
+		return null;
+	},
 }));
 
 vi.mock("../match/MatchResultDialog", () => ({
@@ -50,6 +61,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 function open(mode: "member" | "editor") {
 	h.dialogProps = null;
+	h.confirmProps = null;
 	h.board = {
 		completeRequest: { courtId: 1, matchId: "M1", mode },
 		closeCompleteRequest: vi.fn(),
@@ -63,6 +75,7 @@ function open(mode: "member" | "editor") {
 		sessionPlayers: new Map(["a", "b", "c", "d"].map((id) => [id, sp(id)])),
 	};
 	renderToString(createElement(MatchCompleteFlow));
+	if (!h.flag) return h.confirmProps as unknown as DialogProps;
 	const props = h.dialogProps as DialogProps | null;
 	if (!props) throw new Error("dialog not rendered");
 	return props;
@@ -70,6 +83,7 @@ function open(mode: "member" | "editor") {
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	h.flag = true;
 	h.claim = true;
 	h.ratingSubmit.mockResolvedValue({ status: "recorded", outcome: null });
 	h.submitMatchResult.mockResolvedValue({ status: "recorded", result: null });
@@ -116,5 +130,48 @@ describe("MatchCompleteFlow — 실제 편 전달", () => {
 		await flush();
 		expect(h.board.completeMatch).not.toHaveBeenCalled();
 		expect(h.ratingSubmit).toHaveBeenCalledExactlyOnceWith("M1", "A", ["a", "d"]);
+	});
+});
+
+interface ConfirmProps {
+	title: string;
+	confirmLabel: string;
+	onConfirm: () => void;
+	onCancel: () => void;
+	onDismiss: () => void;
+}
+
+describe("MatchCompleteFlow — 승패 기록 꺼짐(회원 경로)", () => {
+	function openOff() {
+		h.flag = false;
+		h.claim = false;
+		open("member");
+		expect(h.dialogProps).toBeNull();
+		const props = h.confirmProps as ConfirmProps | null;
+		if (!props) throw new Error("confirm not rendered");
+		return props;
+	}
+
+	it("승패 창 대신 확인 창을 띄운다", () => {
+		const props = openOff();
+		expect(props.title).toBe("1번 코트 경기를 완료할까요?");
+		expect(props.confirmLabel).toBe("경기 완료");
+	});
+
+	it("확인: 결과 없이 completeMatchAsMember", async () => {
+		const props = openOff();
+		props.onConfirm();
+		await flush();
+		expect(h.board.completeMatchAsMember).toHaveBeenCalledExactlyOnceWith(1, "M1", null, null);
+		expect(h.board.closeCompleteRequest).toHaveBeenCalled();
+		expect(h.toast).toHaveBeenCalledWith("경기를 완료했어요", { variant: "success" });
+	});
+
+	it("취소·배경: 완료하지 않고 닫는다", () => {
+		const props = openOff();
+		props.onCancel();
+		props.onDismiss();
+		expect(h.board.completeMatchAsMember).not.toHaveBeenCalled();
+		expect(h.board.closeCompleteRequest).toHaveBeenCalledTimes(2);
 	});
 });

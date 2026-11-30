@@ -11,6 +11,7 @@ import {
 } from "../store/installPromptStore";
 import { scheduleActions, useScheduleStore } from "../store/scheduleStore";
 import { waitPointActions, useWaitPointStore } from "../store/waitPointStore";
+import { MATCH_RESULT_ENABLED } from "../lib/rating/featureFlag";
 import { ratingActions } from "../store/ratingStore";
 import { latePoolCutoffMs } from "../lib/schedule/latePool";
 import { isNewbieNowKST } from "../lib/schedule/waitStatus";
@@ -147,7 +148,8 @@ export default function Home({ onStart }: Props) {
 	// 내 ELO 점수 — 메뉴 헤더의 등급 테두리가 쓴다. 회원 id 가 정해진 뒤 진입 1회만(폴링·구독 없음,
 	// docs/MATCH_RESULT_ELO_SPEC.md §3.2). 회원이 바뀌거나 로그아웃이면 남의 점수가 남지 않게 비운다.
 	useEffect(() => {
-		if (memberId) void ratingActions.loadMy();
+		// 승패 기록이 꺼져 있으면 등급을 그리지 않으니 읽지 않는다(앱 진입마다 RPC 1회 절약).
+		if (memberId && MATCH_RESULT_ENABLED) void ratingActions.loadMy();
 		else ratingActions.reset();
 	}, [memberId]);
 

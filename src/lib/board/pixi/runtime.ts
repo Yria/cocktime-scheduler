@@ -434,8 +434,8 @@ export class BoardRuntime {
 						if (view.appearance.ctaEnabled) void useBoardStore.getState().applyMatchEdit(id);
 					});
 					// 경기완료는 편집자 전용 button() 게이트를 타지 않는다 — 자기 코트의 회원도 누른다(§3.4).
-					// 누가 누를 수 있는지는 projection 의 ctaEnabled 가 정하고, 바로 끝내지 않고 승패 입력 창부터 연다
-					// (requestCompleteMatch 가 편집자/회원 경로를 다시 판정한다).
+					// 누가 누를 수 있는지는 projection 의 ctaEnabled 가 정한다. 그 뒤는 requestCompleteMatch 가 편집자/회원
+					// 경로를 다시 판정한다 — MATCH_RESULT_ENABLED 면 승패 입력 창, 꺼져 있으면 편집자는 바로 완료·회원은 확인 창.
 					return { key: `${view.key}:complete`, point: center, draggable: false, onTap: () => {
 						if (this.isValid(view.source) && view.appearance.ctaEnabled) useBoardStore.getState().requestCompleteMatch(id);
 					} };

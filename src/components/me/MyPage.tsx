@@ -1,24 +1,33 @@
 import "./me.css";
 import { useEffect } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { MATCH_RESULT_ENABLED } from "../../lib/rating/featureFlag";
 import { isPlacement, tierOf } from "../../lib/rating/tier";
 import { authDisplayName, useAuthStore } from "../../store/authStore";
 import { duesActions } from "../../store/duesStore";
+import { playRecordActions, usePlayRecordStore } from "../../store/playRecordStore";
 import { ratingActions, useRatingStore } from "../../store/ratingStore";
+import { toast } from "../../store/toastStore";
 import { waitPointActions } from "../../store/waitPointStore";
 import AppScreen from "../common/AppScreen";
 import DuesTab from "./DuesTab";
 import MyHero from "./MyHero";
+import PlayRecordTab from "./PlayRecordTab";
 import ProfileTab from "./ProfileTab";
 import RecordTab from "./RecordTab";
 
 /**
- * 내 정보(/me, /me/:tab) — 내 승패 기록 · 내 회비 · 클럽 회계 · 정보 수정을 한 화면에 모았다
+ * 내 정보(/me, /me/:tab) — 내 기록 · 내 회비 · 클럽 회계 · 정보 수정을 한 화면에 모았다
  * (docs/MATCH_RESULT_ELO_SPEC.md §3.5). 예전엔 '내 정보'는 모달, '내 회비'는 /my-dues 따로였다.
+ *
+ * '기록' 탭은 MATCH_RESULT_ENABLED(src/lib/rating/featureFlag.ts)로 갈린다.
+ * - false(2026-11-30~): 개인 경기 기록(PlayRecordTab — 참여 일수·연속 참여·잔디). 등급·승패는 읽지도
+ *   그리지도 않는다(rating_my_summary 호출 없음, data-tier 없음). 진입할 때 내 참여 기록을 한 번 읽는다.
+ * - true: 예전 그대로 승패 기록(RecordTab) + 등급 히어로. 진입할 때 내 점수를 한 번 다시 읽는다
+ *   (앱 진입 때 읽은 값이 다른 기기에서 제출한 결과로 낡았을 수 있다).
  *
  * - 셸은 AppScreen(body 자연 스크롤 + sticky 헤더). 고정 높이 앱셸·내부 스크롤을 만들지 않는다(iOS PWA 하단 잘림).
  * - 탭 이동은 replace — 헤더 뒤로가기·브라우저 뒤로가기가 탭을 거슬러 돌지 않고 바로 홈으로 간다.
- * - 진입할 때 내 점수를 한 번 다시 읽는다(앱 진입 때 읽은 값이 다른 기기에서 제출한 결과로 낡았을 수 있다).
  */
 
 const TABS = [
@@ -43,7 +52,9 @@ export default function MyPage() {
 	const myLoading = useRatingStore((s) => s.myLoading);
 
 	useEffect(() => {
-		if (memberId) void ratingActions.loadMy();
+		if (!memberId) return;
+		if (MATCH_RESULT_ENABLED) void ratingActions.loadMy();
+		else void playRecordActions.load();
 	}, [memberId]);
 
 	if (!ready) return null;
@@ -53,6 +64,23 @@ export default function MyPage() {
 	const tab: TabKey = tabParam ?? "record";
 
 	const refresh = (): Promise<unknown> => {
+		if (!MATCH_RESULT_ENABLED) {
+			switch (tab) {
+				case "record":
+					// load() 는 실패해도 reject 하지 않는다. 이미 보이는 기록이 있으면 화면은 그대로라
+					// 새로고침이 실패한 걸 알 수 없으므로 토스트로 알린다.
+					return playRecordActions.load().then(() => {
+						const s = usePlayRecordStore.getState();
+						if (s.error && s.data)
+							toast("기록을 새로 불러오지 못했어요", { variant: "error" });
+					});
+				case "dues":
+				case "ledger":
+					return duesActions.load();
+				case "profile":
+					return waitPointActions.loadLedger(true);
+			}
+		}
 		switch (tab) {
 			case "record":
 				return Promise.all([ratingActions.loadMy(), ratingActions.loadHistory()]);
@@ -74,7 +102,7 @@ export default function MyPage() {
 		>
 			<div
 				className="app-card me-page"
-				data-tier={my && !isPlacement(my.games) ? tierOf(my.rating) : undefined}
+				data-tier={MATCH_RESULT_ENABLED && my && !isPlacement(my.games) ? tierOf(my.rating) : undefined}
 			>
 				<MyHero
 					name={name}
@@ -101,7 +129,7 @@ export default function MyPage() {
 					))}
 				</nav>
 
-				{tab === "record" && <RecordTab />}
+				{tab === "record" && (MATCH_RESULT_ENABLED ? <RecordTab /> : <PlayRecordTab />)}
 				{/* 회비·클럽 회계는 한 자리(같은 인스턴스)에 둔다 — 탭을 오가도 각 탭에서 넘겨 본 달이 유지된다 */}
 				{(tab === "dues" || tab === "ledger") && (
 					<DuesTab page={tab === "ledger" ? "ledger" : "mine"} />

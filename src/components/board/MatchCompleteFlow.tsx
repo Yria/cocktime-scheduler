@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import MatchResultDialog, { type MatchOutcome, type MatchResultPick } from "../match/MatchResultDialog";
+import { MATCH_RESULT_ENABLED } from "../../lib/rating/featureFlag";
 import { submitMatchResult, type MatchTeamA, type MatchWinner } from "../../lib/supabase/matchResults";
 import { useAuthStore } from "../../store/authStore";
 import { useBoardStore } from "../../store/boardStore";
@@ -7,6 +8,7 @@ import { claimEdit } from "../../store/board/draftsSync";
 import type { CompleteRequest } from "../../store/board/types";
 import { useRatingStore } from "../../store/ratingStore";
 import { useSessionStore } from "../../store/sessionStore";
+import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../../store/toastStore";
 import type { SessionPlayer } from "../../types";
 
@@ -22,6 +24,9 @@ import type { SessionPlayer } from "../../types";
  *  · 이미 완료(동시 탭): 안내 후 고른 결과만 제출(첫 입력이 확정 — 서버가 판정).
  * 창에서 고친 실제 편(teamA = A편 session_players.id 두 개)은 세 경로 모두 결과와 함께 서버로 간다 —
  * winner 는 그 실제 A편 기준이고, 보드 로스터(matches)는 바뀌지 않는다.
+ *
+ * 승패 기록이 꺼져 있으면(MATCH_RESULT_ENABLED=false) 편집자는 스토어가 창 없이 바로 완료하고,
+ * 회원 경로만 여기로 와서 승패 창 대신 단순 확인 창을 띄운다 — 확인 = 결과 없이 완료(건너뛰기와 같음).
  */
 export default function MatchCompleteFlow() {
 	const request = useBoardStore((s) => s.completeRequest);
@@ -175,6 +180,24 @@ function CompleteDialog({ request }: { request: CompleteRequest }) {
 			setBusy(false);
 		}
 	};
+
+	if (!MATCH_RESULT_ENABLED) {
+		return (
+			<ConfirmDialog
+				title={`${courtId}번 코트 경기를 완료할까요?`}
+				confirmLabel="경기 완료"
+				busy={busy}
+				busyLabel="완료 중…"
+				onConfirm={() => void run(null)}
+				onCancel={() => {
+					if (!busy) close();
+				}}
+				onDismiss={() => {
+					if (!busy) close();
+				}}
+			/>
+		);
+	}
 
 	return (
 		<MatchResultDialog

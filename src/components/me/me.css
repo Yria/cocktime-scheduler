@@ -1,9 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   내 정보(/me) — 히어로 · 탭 · 승패 기록 카드
+   내 정보(/me) — 히어로 · 탭 · 개인 경기 기록(잔디) · 승패 기록 카드(승패 기록은 2026-11-30 진입 경로 닫힘)
    - 글자색은 전역 톤 토큰(--tone-strong/muted/faint)만 쓴다. 회계 탭 본문은 자기 스코프
      (.accounting-screen)의 --ac-* 를 쓰므로 이 파일의 변수와 섞이지 않는다.
    - 카드에 좌측 색 보더를 두지 않는다(승패는 왼쪽 칩 글자로 말한다).
    - 화면 셸은 AppScreen(body 자연 스크롤). 여기서 높이 고정·내부 스크롤을 만들지 않는다.
+     예외는 참여 잔디의 '가로' 스크롤 하나뿐(.me-grass-scroll — 52주가 폰 폭에 안 들어간다).
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .me-page {
@@ -14,6 +15,13 @@
 	--me-down: #b83a32;
 	/* 등급 진행 막대 — 기본(브론즈), 아래 data-tier 가 바꾼다. TierFrame 금속색의 가운데 톤 */
 	--me-tier: #b5763f;
+	/* 참여 잔디 — 초록 한 색의 명도 단계(0 = 트랙색). dataviz 검증기 --ordinal 통과:
+	   라이트 #fff 위 첫 단 2.12:1, 다크 #1c1c1e 위 전부 통과. 다크는 밝을수록 많음. */
+	--me-grass-0: var(--seg-track-deep);
+	--me-grass-1: #6fc480;
+	--me-grass-2: #3fa45a;
+	--me-grass-3: #2a8044;
+	--me-grass-4: #1b5a2f;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
@@ -21,6 +29,11 @@
 	word-break: keep-all;
 }
 .dark .me-page {
+	--me-grass-0: var(--seg-track-deep);
+	--me-grass-1: #1f7a43;
+	--me-grass-2: #2a9a52;
+	--me-grass-3: #3fc566;
+	--me-grass-4: #7ee59a;
 	--me-win-bg: rgba(255, 200, 60, 0.16);
 	--me-win-ink: #f6c453;
 	--me-up: #58d093;
@@ -364,4 +377,187 @@
 	border: 1px solid var(--card-lq-border);
 	border-radius: 14px;
 	padding: 18px 16px;
+}
+
+/* ── 개인 경기 기록 ─────────────────────────────────────────────────────── */
+.me-play {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.me-streak {
+	display: grid;
+	grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+	background: var(--card-lq-bg);
+	border: 1px solid var(--card-lq-border);
+	border-radius: 14px;
+	padding: 14px 16px;
+	column-gap: 14px;
+}
+.me-streak-side {
+	border-left: 1px solid var(--card-lq-border);
+	padding-left: 14px;
+}
+.me-streak-label {
+	font-size: 12px;
+	font-weight: 650;
+}
+.me-streak-value {
+	margin-top: 2px;
+	font-size: 15px;
+	font-weight: 700;
+	line-height: 1.25;
+}
+.me-streak-value > b {
+	font-size: 28px;
+	font-weight: 800;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+	margin-right: 1px;
+}
+.me-streak-idle {
+	padding: 7px 0 4px;
+	font-size: 14px;
+}
+.me-streak-week {
+	margin-top: 2px;
+	padding: 8px 0 4px;
+	font-size: 17px;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+}
+.me-streak-sub {
+	margin-top: 2px;
+	font-size: 12px;
+	font-weight: 600;
+}
+.me-month {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	padding: 0 2px;
+	font-size: 14px;
+	font-weight: 650;
+}
+.me-month > strong {
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+}
+.me-grass-card {
+	background: var(--card-lq-bg);
+	border: 1px solid var(--card-lq-border);
+	border-radius: 14px;
+	padding: 14px 14px 12px;
+}
+.me-grass-title {
+	font-size: 14px;
+	font-weight: 750;
+	margin-bottom: 10px;
+}
+.me-grass {
+	--cell: 12px;
+	--gap: 3px;
+}
+.me-grass-body {
+	display: flex;
+	gap: 4px;
+}
+/* 요일 라벨 — 스크롤 밖에 고정. 첫 칸(빈 span)은 달 라벨 줄 높이 */
+.me-grass-rows {
+	flex: none;
+	display: grid;
+	grid-template-rows: 14px repeat(7, var(--cell));
+	row-gap: var(--gap);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: var(--cell);
+	color: var(--tone-faint);
+}
+.me-grass-scroll {
+	min-width: 0;
+	flex: 1;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+}
+.me-grass-scroll::-webkit-scrollbar {
+	display: none;
+}
+.me-grass-grid {
+	display: inline-flex;
+	gap: var(--gap);
+	/* 고른 칸 테두리(outline 2px + offset 1px)가 스크롤 영역 가장자리에서 잘리지 않게 */
+	padding: 0 3px 3px;
+}
+.me-grass-col {
+	display: grid;
+	grid-template-rows: 14px repeat(7, var(--cell));
+	row-gap: var(--gap);
+	width: var(--cell);
+}
+/* 달 라벨은 칸 폭(12px)보다 넓다 — 오른쪽으로 넘쳐 다음 열 위에 걸친다 */
+.me-grass-month {
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 12px;
+	white-space: nowrap;
+	color: var(--tone-faint);
+	overflow: visible;
+}
+.me-grass-cell {
+	display: block;
+	width: var(--cell);
+	height: var(--cell);
+	border-radius: 3px;
+	background: var(--me-grass-0);
+}
+.me-grass-cell[data-level="1"] { background: var(--me-grass-1); }
+.me-grass-cell[data-level="2"] { background: var(--me-grass-2); }
+.me-grass-cell[data-level="3"] { background: var(--me-grass-3); }
+.me-grass-cell[data-level="4"] { background: var(--me-grass-4); }
+.me-grass-cell[data-future] {
+	background: transparent;
+}
+.me-grass-grid .me-grass-cell[data-date] {
+	cursor: pointer;
+}
+.me-grass-cell[data-picked] {
+	outline: 2px solid var(--tone-strong);
+	outline-offset: 1px;
+}
+.me-grass-foot {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	margin-top: 10px;
+}
+.me-grass-caption {
+	min-width: 0;
+	font-size: 12px;
+	font-weight: 650;
+	color: var(--tone-muted);
+	font-variant-numeric: tabular-nums;
+}
+.me-grass-legend {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-size: 10.5px;
+	font-weight: 600;
+	color: var(--tone-faint);
+}
+.me-grass-legend > .me-grass-cell {
+	--cell: 10px;
+	border-radius: 2px;
+}
+.me-grass-legend > span:first-child { margin-right: 2px; }
+.me-grass-legend > span:last-child { margin-left: 2px; }
+.me-play-first {
+	text-align: center;
+	font-size: 12px;
+	font-weight: 600;
 }

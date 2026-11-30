@@ -2,6 +2,7 @@ import { EllipsisVertical } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ELO } from "../../lib/rating/elo";
+import { MATCH_RESULT_ENABLED } from "../../lib/rating/featureFlag";
 import { isPlacement, tierLabel, tierOf } from "../../lib/rating/tier";
 import { authActions, authDisplayName, useAuthStore } from "../../store/authStore";
 import { useRatingStore } from "../../store/ratingStore";
@@ -10,7 +11,7 @@ import PlayerAvatar from "../shared/PlayerAvatar";
 import ModalSheet from "./ModalSheet";
 import PushSettingsSheet from "./PushSettingsSheet";
 
-// '내 정보'는 모달이 아니라 /me 화면(승패 기록·회비·클럽 회계·정보 수정 통합,
+// '내 정보'는 모달이 아니라 /me 화면(기록·회비·클럽 회계·정보 수정 통합,
 // docs/MATCH_RESULT_ELO_SPEC.md §3.5)으로 간다. 회비도 그 화면의 탭이라 메뉴에 따로 두지 않는다.
 export default function HeaderMenu() {
 	const navigate = useNavigate();
@@ -20,7 +21,9 @@ export default function HeaderMenu() {
 	const memberId = useAuthStore((s) => s.memberId);
 	const myGender = useAuthStore((s) => s.myGender);
 	// 점수는 앱 진입 때 Home 이 한 번 읽어 둔다. 여기서 다시 부르지 않는다(메뉴 열 때마다 RPC 금지).
-	const my = useRatingStore((s) => s.my);
+	// 승패 기록이 꺼져 있으면 등급 테두리·배치/등급 문구를 숨긴다(점수가 남아 있어도 그리지 않는다).
+	const storedMy = useRatingStore((s) => s.my);
+	const my = MATCH_RESULT_ENABLED ? storedMy : null;
 	const [open, setOpen] = useState(false);
 	const [pushOpen, setPushOpen] = useState(false);
 

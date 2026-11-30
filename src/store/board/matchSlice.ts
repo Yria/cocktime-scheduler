@@ -33,6 +33,7 @@ import { isViewerInMatch } from "../../lib/board/pixi/projection";
 import { commitMemberArrangement } from "./memberCompletion";
 import { rosterSaveKey } from "../../lib/board/matchRosterEdit";
 import type { BoardState } from "./types";
+import { MATCH_RESULT_ENABLED } from "../../lib/rating/featureFlag";
 import { claimEdit, pushDraftsToRemote, refineLocally, serializeBoardDrafts, setDraftsBase, syncState } from "./draftsSync";
 
 /**
@@ -310,6 +311,12 @@ export const createMatchSlice: StateCreator<
 		const mode = claimEdit() ? "editor"
 			: !ss.isEditor && isViewerInMatch(match, ss.sessionPlayers, useAuthStore.getState().memberId) ? "member" : null;
 		if (!mode) return;
+		// 승패 기록이 꺼져 있으면 편집자는 창 없이 바로 완료한다(8dcc3b0 이전 동작). 스토어에서 직접 부른다 —
+		// 컴포넌트 마운트 effect 로 돌리면 StrictMode 이중 실행에 완료가 두 번 나간다.
+		if (mode === "editor" && !MATCH_RESULT_ENABLED) {
+			void get().completeMatch(courtId);
+			return;
+		}
 		set(s => { s.completeRequest = { courtId, matchId: match.id, mode }; });
 	},
 

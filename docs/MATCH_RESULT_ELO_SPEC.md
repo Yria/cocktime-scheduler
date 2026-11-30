@@ -1,5 +1,16 @@
 # 경기 결과 입력 · ELO 등급 · 내 정보 통합 — 설계/계약 (2026-11-09)
 
+> **2026-11-30 진입 경로 비활성.** 승패 기록(경기 결과 입력 · ELO 등급 표시)은 화면에서 들어가는 길만 닫았다.
+> 코드(`MatchResultDialog` · `RecordTab` · `MatchRecordCard` · `ratingStore` · `matchResults.ts` · `TierFrame` ·
+> `lib/rating/*`)와 DB(테이블 · RPC · 트리거)는 지우지 않고 그대로 둔다.
+> - 스위치: `src/lib/rating/featureFlag.ts` 의 `MATCH_RESULT_ENABLED` (현재 `false`).
+> - 꺼져 있는 동안 내 정보(/me) '기록' 탭은 승패 목록 대신 **개인 경기 기록**(`PlayRecordTab` — 참여 일수 · 경기 수 ·
+>   연속 참여(일/주) · 이번 달 · 참여 잔디)을 보여준다. 데이터는 `my_play_record()` RPC
+>   (`supabase/migrations/20261201000000_my_play_record.sql`, 날짜별 경기 수만), 집계는 `src/lib/stats/playRecord.ts`.
+>   파트너 통계 · 혼/남/여복 구분 · 승패 · 등급은 넣지 않는다(사용자 결정).
+> - 다시 켜려면: `MATCH_RESULT_ENABLED = true` 로 바꾸고 배포하면 이 문서의 §3.5 화면(등급 히어로 · 승패 기록 탭 ·
+>   결과 입력)이 그대로 돌아온다. DB 쪽 할 일은 없다(꺼진 동안에도 RPC·트리거는 살아 있었다).
+
 > 상태: v1 구현 범위. ELO는 **표시용**(뱃지 테두리 모양)만. 팀 밸런싱 반영(1~10 실력 데이터화)은 2단계.
 > 2단계에서 `src/lib/teamSelection`·`recommendPool.ts` 를 건드리면 `docs/TEAM_GENERATION_RULES.md` 동반 수정.
 
