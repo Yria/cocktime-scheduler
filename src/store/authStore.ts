@@ -154,7 +154,7 @@ export const authActions = {
 
 	/** 카카오 로그인. 성공 시 카카오로 리다이렉트되며, 콜백에서 detectSessionInUrl이 세션을 확립한다. */
 	async signInWithKakao() {
-		// 배포: https://<user>.github.io/cocktime-scheduler/ , 로컬: http://localhost:5173/
+		// 배포: https://<user>.github.io/cocktime-scheduler/ , 로컬: https://cocktime.localhost/ (PORTLESS=0 pnpm dev 면 http://localhost:5173/)
 		const redirectTo = window.location.origin + import.meta.env.BASE_URL;
 		const { error } = await supabase.auth.signInWithOAuth({
 			provider: "kakao",

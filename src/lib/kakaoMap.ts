@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 카카오 지도 SDK는 전역 주입 + 공식 타입 없음 */
 // 카카오 지도 JS SDK 동적 로더 (도메인 제한 JS 앱키 사용 — 클라이언트 안전).
 // .env: VITE_KAKAO_MAP_KEY=<카카오 개발자콘솔 JavaScript 키>
-// 카카오 개발자콘솔 > 내 앱 > 플랫폼(Web)에 도메인 등록 필요(예: http://localhost:5173, 배포 도메인).
+// 카카오 개발자콘솔 > 내 앱 > 플랫폼(Web)에 도메인 등록 필요(예: https://cocktime.localhost — pnpm dev, http://localhost:5173 — PORTLESS=0 pnpm dev, 배포 도메인).
 // services 라이브러리 포함 → 장소 키워드 검색(kakao.maps.services.Places) 사용.
 
 // biome-ignore lint/suspicious/noExplicitAny: 카카오 SDK는 전역 window.kakao 로 주입되며 공식 타입이 없음
