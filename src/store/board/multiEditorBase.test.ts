@@ -47,6 +47,33 @@ beforeEach(() => {
 });
 afterEach(async () => { await flushBoardDrafts(); });
 
+describe("동시 편집 — 서버에 코트 그룹이 없을 때(2026-12 '정렬하면 빈 코트가 사라짐')", () => {
+	// 동시 편집에서 코트 그룹 정합(ensureCourtGroups)은 화면만 바꾸고 저장하지 않아 서버 board_drafts 엔 court-N 이 없다.
+	const queued: BoardDraftsPayload = { teams: [{ id: "Q", memberIds: ["a", "b", "c", "d"], createdMs: 1 }], reservations: [] };
+	const courtIds = () => [...useBoardStore.getState().drafts.values()].filter(t => t.courtId != null).map(t => t.courtId).sort();
+	beforeEach(() => { h.session.courts = [{ id: 1, match: null }, { id: 2, match: null }]; });
+
+	it("원격 적용이 코트 그룹을 이 기기의 코트 목록으로 복원한다", () => {
+		useBoardStore.getState().applyRemoteDrafts(queued, 5);
+		expect(courtIds()).toEqual([1, 2]);
+		expect(projectRemoteDrafts(useBoardStore.getState(), queued)).toEqual(getDraftsBase(1)!.projection);
+	});
+
+	it("정렬 저장 왕복(저장 → 수렴 적용) 뒤에도 빈 코트 그룹이 남는다", async () => {
+		useBoardStore.getState().applyRemoteDrafts(queued, 5);
+		useBoardStore.getState().rearrangeAll(800, 1200, true);
+		await flushBoardDrafts();
+		expect(h.save).toHaveBeenCalledTimes(1);
+		expect(courtIds()).toEqual([1, 2]);
+	});
+
+	it("코트 목록을 아직 모르면 코트 그룹을 건드리지 않는다", () => {
+		h.session.courts = [];
+		useBoardStore.getState().applyRemoteDrafts(queued, 5);
+		expect(courtIds()).toEqual([]);
+	});
+});
+
 describe("동시 편집 머지 기준(base)", () => {
 	it("applyRemoteDrafts 가 버전·적용 직후 투영·서버 원본을 기준으로 기록한다", () => {
 		useBoardStore.getState().applyRemoteDrafts(server, 5);

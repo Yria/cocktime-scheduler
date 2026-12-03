@@ -10,6 +10,15 @@ const teamOf = (p: BoardDraftsPayload, pid: string) => p.teams.filter((t) => t.m
 const members = (p: BoardDraftsPayload, id: string) => [...(p.teams.find((t) => t.id === id)?.memberIds ?? [])].sort();
 
 describe("mergeDrafts — 선수 배치 단위 3-way", () => {
+	it("서버에 없는 코트 그룹에 선수를 올려도 courtId 를 잃지 않는다(동시 편집에서 코트 그룹은 저장되지 않을 수 있다)", () => {
+		const base = drafts([team("court-2", [], { courtId: 2 })]);
+		const mine = drafts([team("court-2", ["a", "b"], { courtId: 2 })]);
+		const theirs = drafts([]);
+		const { payload } = mergeDrafts(base, mine, theirs);
+		expect(payload.teams.find((t) => t.id === "court-2")?.courtId).toBe(2);
+		expect(members(payload, "court-2")).toEqual(["a", "b"]);
+	});
+
 	it("서로 다른 선수를 다른 팀에 넣은 변경은 양쪽 다 보존한다", () => {
 		const base = drafts([team("X", ["a", "b"]), team("Y", ["c", "d"])]);
 		const mine = drafts([team("X", ["a", "b", "e"]), team("Y", ["c", "d"])]);

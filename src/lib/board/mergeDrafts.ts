@@ -121,6 +121,9 @@ export function mergeDrafts(base: BoardDraftsPayload, mine: BoardDraftsPayload, 
 		}
 		// createdMs 는 팀 정체성 — 어느 쪽에서든 살아 있는 값으로 채운다(I1 순서 결정에 쓰인다).
 		if (out.createdMs === undefined || out.createdMs === 0) out.createdMs = t?.createdMs ?? m?.createdMs ?? b?.createdMs ?? 0;
+		// courtId 는 팀 해체와 함께만 지워진다(reconcileCourtGroups). theirs 에 팀이 아예 없을 때(동시 편집에서 저장되지
+		// 않은 코트 그룹) '내가 안 바꾼 필드 = theirs 의 없음'으로 지우면, 빈 코트에 올린 선수들이 코트 없는 다음 팀으로 저장된다.
+		if (!t && out.courtId === undefined && m?.courtId != null) out.courtId = m.courtId;
 		meta.set(id, out);
 	}
 	// 메타가 사라진 팀(양쪽 다 지움 등)을 가리키는 배치는 자유로.

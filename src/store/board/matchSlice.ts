@@ -5,6 +5,7 @@ import { DEFAULT_VIEWPORT } from "../../lib/board/geometry";
 import { MAGNET_SIZE, TEAM_BOX_BELOW } from "../../lib/board/constants";
 import { canonicalizeDrafts, reconcileMembership } from "../../lib/board/remoteDrafts";
 import { applyBoardLayout, readBoardLayout, serializeBoardLayout } from "../../lib/board/savedLayout";
+import { reconcileCourtGroups } from "../../lib/board/courtGroups";
 import { scatterFromSource } from "../../lib/board/scatter";
 import { settleFreeMagnets } from "../../lib/board/settle";
 import {
@@ -47,9 +48,22 @@ export function projectRemoteDrafts(state: BoardState, payload: BoardDraftsPaylo
 	const vw = state.stageW || DEFAULT_VIEWPORT.vw;
 	const vh = state.stageH || DEFAULT_VIEWPORT.vh;
 	const { drafts, reservations } = reconcileMembership(payload, magnets, new Map(), vw, vh, playingIds);
-	const projected = serializeBoardDrafts({ drafts, reservations, magnets, courtAnchors: state.courtAnchors, manualLayout: false });
+	// 적용 경로(applyRemoteDrafts)와 같은 규칙으로 코트 그룹을 복원해야 머지 기준·수렴 비교가 실제 화면과 같아진다.
+	const courtAnchors = new Map(state.courtAnchors);
+	restoreCourtGroups({ magnets, drafts, reservations, courtAnchors });
+	const projected = serializeBoardDrafts({ drafts, reservations, magnets, courtAnchors, manualLayout: false });
 	const layout = readBoardLayout(payload.layout);
 	return layout ? { ...projected, layout } : projected;
+}
+
+/**
+ * 코트별 고정 그룹(court-N)은 서버 payload 가 아니라 이 기기의 코트 목록에서 나온다. 원격 payload 로 drafts 를
+ * 다시 만드는 모든 곳에서 복원한다. 코트 목록이 아직 없으면(로드 전) 건드리지 않는다 — 빈 목록으로 돌리면
+ * 코트 그룹이 전부 해체된다(ensureCourtGroups 와 같은 가드).
+ */
+function restoreCourtGroups(state: Parameters<typeof reconcileCourtGroups>[0]) {
+	const courts = useSessionStore.getState().courts;
+	if (courts.length) reconcileCourtGroups(state, courts);
 }
 
 /** 경기 슬라이스 — 원격 멤버십 적용/자가치유·경기 시작/완료/로스터 수정. */
@@ -108,6 +122,10 @@ export const createMatchSlice: StateCreator<
 				const { drafts, reservations } = reconcileMembership(payload, s.magnets, oldAnchors, vw, vh, playingIds);
 				s.drafts = drafts;
 				s.reservations = reservations;
+				// 서버 payload 에 코트 그룹이 없어도(동시 편집에선 코트 그룹 정합이 저장되지 않는다) 이 기기 코트 목록으로
+				// 바로 복원한다. 안 그러면 저장 직후 수렴(convergeLocal)이 서버 값을 그대로 적용해 빈 코트 카드가 사라진다.
+				// 배치 복원(applyBoardLayout)보다 먼저 — 저장된 좌표가 복원된 코트 그룹에 얹히도록.
+				restoreCourtGroups(s);
 				if (layout) {
 					applyBoardLayout(s, layout);
 					return; // 서버에서 확정된 좌표를 로컬 settle로 다시 옮기지 않는다.
