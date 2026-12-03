@@ -41,7 +41,13 @@ export default function AppHeader({
 			className="sticky top-0 z-50 flex-shrink-0 bg-[#fafbff] dark:bg-[#0f172a] border-b border-[rgba(0,0,0,0.06)] dark:border-[rgba(255,255,255,0.08)]"
 			style={{ paddingTop: "env(safe-area-inset-top)" }}
 		>
-			<div style={{ paddingLeft: "1.25rem", paddingRight: "1.25rem" }}>
+			<div
+				// iPhone Duo: 바깥 화면·가로에선 상태바가 옆 세로 막대로 가 top inset 이 0, 좌/우 inset 이 생긴다.
+				style={{
+					paddingLeft: "max(1.25rem, env(safe-area-inset-left))",
+					paddingRight: "max(1.25rem, env(safe-area-inset-right))",
+				}}
+			>
 				<div
 					className="app-card flex items-center"
 					// position:relative 는 이 헤더 전용 노드의 인라인 스타일이다 — 전역 .app-card 클래스는

@@ -125,7 +125,11 @@ export default function ModalSheet({
 			<div
 				className={`group/modal-viewport fixed inset-0 flex ${posClass}`}
 				data-short-viewport={shortViewport || undefined}
-				style={{ zIndex: zIndex + 1, pointerEvents: "none", ...(fitViewport ? {
+				style={{ zIndex: zIndex + 1, pointerEvents: "none",
+					// iPhone Duo 옆 상태바 막대(좌/우 inset)를 피한다. 일반 iPhone 은 inset 0 → px 클래스 값 그대로.
+					paddingLeft: `max(${position === "center" ? 24 : 16}px, env(safe-area-inset-left))`,
+					paddingRight: `max(${position === "center" ? 24 : 16}px, env(safe-area-inset-right))`,
+					...(fitViewport ? {
 					top: viewportTop, bottom: "auto", height: viewportHeight, paddingTop: viewportPadding, paddingBottom: viewportPadding,
 				} : {}) }}
 			>

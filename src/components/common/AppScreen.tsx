@@ -81,6 +81,8 @@ export default function AppScreen({
 						transition:
 							refreshing || pull === 0 ? "transform 0.2s ease" : "none",
 						padding: "1.25rem",
+						paddingLeft: "max(1.25rem, env(safe-area-inset-left))",
+						paddingRight: "max(1.25rem, env(safe-area-inset-right))",
 						paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))",
 					}}
 				>

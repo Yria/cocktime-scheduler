@@ -53,7 +53,7 @@ export default memo(function RestBar() {
 				alignItems: "center",
 				justifyContent: "center",
 				gap: 6,
-				padding: "0 12px",
+				padding: "0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left))",
 				paddingBottom: "env(safe-area-inset-bottom, 0px)",
 				border: "none",
 				borderTop,

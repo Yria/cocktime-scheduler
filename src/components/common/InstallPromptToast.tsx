@@ -56,8 +56,8 @@ export default function InstallPromptToast() {
 				aria-label="홈 화면에 앱 추가 안내"
 				style={{
 					position: "fixed",
-					left: 12,
-					right: 12,
+					left: "max(12px, env(safe-area-inset-left))",
+					right: "max(12px, env(safe-area-inset-right))",
 					// 전역 Toaster(하단 safe+24부터 위로 스택)가 있으면 그 위로 올려 겹침 회피.
 					bottom: `calc(env(safe-area-inset-bottom, 0px) + ${
 						toastCount > 0 ? 24 + toastCount * 48 + 12 : 16

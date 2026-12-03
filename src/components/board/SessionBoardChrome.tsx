@@ -59,7 +59,7 @@ export function ZoomControls({ setScale }: { setScale: (v: number | ((prev: numb
 		<div
 			style={{
 				position: "absolute",
-				right: 16,
+				right: "max(16px, env(safe-area-inset-right))",
 				bottom: `calc(${COURT_BAR_H + 76}px + env(safe-area-inset-bottom, 0px))`,
 				display: "flex",
 				flexDirection: "column",
@@ -76,7 +76,7 @@ export function ZoomControls({ setScale }: { setScale: (v: number | ((prev: numb
 // 기존 새 팀 버튼의 크기·위치·모양을 유지하고 검색 동작으로 사용한다.
 export function SearchFab({ onClick }: { onClick: () => void }) {
 	return <button type="button" onClick={onClick} aria-label="회원 찾기" title="회원 찾기 · 빈 공간 두 번 탭"
-		style={{ position: "absolute", left: 16,
+		style={{ position: "absolute", left: "max(16px, env(safe-area-inset-left))",
 			bottom: `calc(${COURT_BAR_H}px + env(safe-area-inset-bottom, 0px) + 16px)`,
 			display: "inline-flex", alignItems: "center", justifyContent: "center",
 			width: 44, height: 44, padding: 0, borderRadius: 22, border: "none",
@@ -88,7 +88,7 @@ export function SearchFab({ onClick }: { onClick: () => void }) {
 
 export function NewGroupFab({ onClick }: { onClick: () => void }) {
 	return <button type="button" onClick={onClick} aria-label="다음 팀 미리 매칭" title="다음 팀 미리 매칭"
-		style={{ position: "absolute", left: 16,
+		style={{ position: "absolute", left: "max(16px, env(safe-area-inset-left))",
 			bottom: `calc(${COURT_BAR_H}px + env(safe-area-inset-bottom, 0px) + 72px)`,
 			display: "inline-flex", alignItems: "center", justifyContent: "center",
 			width: 44, height: 44, padding: 0, borderRadius: 22, border: "none",
@@ -107,7 +107,7 @@ export function ArrangeFab({ onClick }: { onClick: () => void }) {
 			aria-label="정렬"
 			style={{
 				position: "absolute",
-				right: 16,
+				right: "max(16px, env(safe-area-inset-right))",
 				bottom: `calc(${COURT_BAR_H}px + env(safe-area-inset-bottom, 0px) + 16px)`,
 				display: "inline-flex",
 				alignItems: "center",

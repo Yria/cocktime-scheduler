@@ -268,6 +268,8 @@ export default function Home({ onStart }: Props) {
 				style={{
 					padding: "1.5rem",
 					paddingTop: "max(1.5rem, env(safe-area-inset-top))",
+					paddingLeft: "max(1.5rem, env(safe-area-inset-left))",
+					paddingRight: "max(1.5rem, env(safe-area-inset-right))",
 					paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
 				}}
 			>

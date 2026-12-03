@@ -124,7 +124,7 @@ const BoardToolbar = memo(function BoardToolbar() {
 					height: `calc(${TOOLBAR_H}px + env(safe-area-inset-top))`,
 					display: "flex",
 					alignItems: "center",
-					padding: "env(safe-area-inset-top) 8px 0",
+					padding: "env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left))",
 					zIndex: 10,
 					// detach 드롭존이 뜨는 동안 네비 글자가 반투명 오버레이 사이로 비치지 않게 숨김.
 					opacity: draggingTeamBound ? 0 : 1,
