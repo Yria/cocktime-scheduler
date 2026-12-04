@@ -4,7 +4,7 @@ import {
 	fetchSessionSettingsForConflictCheck,
 	type ServerSessionSettings,
 } from "../lib/supabase";
-import { diffConcurrentChanges, diffSessionSettings } from "../lib/session/conflict";
+import { diffSessionSettings } from "../lib/session/conflict";
 import type { Player, SessionSettings } from "../types";
 import { EditModal } from "./setup/EditModal";
 import { GuestModal } from "./setup/GuestModal";
@@ -15,7 +15,7 @@ interface Props {
 	onStart: (selected: Player[], settings: SessionSettings) => void | Promise<void>;
 }
 
-import { appActions, useAppStore } from "../store/appStore";
+import { useAppStore } from "../store/appStore";
 import { useAuthStore } from "../store/authStore";
 import { useSetupPlayers } from "../hooks/useSetupPlayers";
 import { useGuestManager } from "../hooks/useGuestManager";
@@ -37,44 +37,6 @@ export default function SessionSetup({ onStart }: Props) {
 	const [singleWomanIds, setSingleWomanIds] = useState<Set<string>>(new Set());
 	const [cockCheck, setCockCheck] = useState(true); // 콕 체크 디폴트 on
 
-	// 업데이트 모드 기준값 — 화면을 연 시점의 서버 설정. 폼을 이 값으로 채우고, 저장 직전 서버값이 이것과
-	// 달라졌을 때만(=열어 둔 사이 다른 기기가 바꿈) 충돌로 본다. sessionMeta 는 이 기기가 마지막으로 저장/로드한
-	// 값이라 다른 기기의 변경을 모른다 — 그걸로 채우면 옛 코트 수·콕 체크·혼복 싱글로 되돌려 저장하게 된다.
-	const activeSessionId = useAppStore((s) => s.sessionMeta?.sessionId ?? null);
-	const [baseline, setBaseline] = useState<ServerSessionSettings | null>(null);
-	const [baselineError, setBaselineError] = useState(false);
-	const [baselineAttempt, setBaselineAttempt] = useState(0);
-	useEffect(() => {
-		if (activeSessionId == null) return;
-		let cancelled = false;
-		// 회원 성별·등급도 세션 로드 시점 사본이라 다른 기기의 수정을 모른다 — 저장 시 session_players 를 옛 값으로
-		// 되돌리지 않게 회원 명단을 함께 새로 받는다(실패해도 기존 명단으로 진행).
-		Promise.all([
-			fetchSessionSettingsForConflictCheck(activeSessionId),
-			appActions.fetchPlayers().catch(() => undefined),
-		])
-			.then(([server]) => {
-				if (cancelled) return;
-				if (!server) { setBaselineError(true); return; }
-				// 게스트는 서버 세션 선수 값이 권위 — 다른 기기가 추가한 게스트는 합치고(안 그러면 선택에서 빠져 저장 시
-				// 삭제된다), 이미 아는 게스트도 성별·등급·이름을 서버값으로 갱신한다(옛 값 덮어쓰기 방지).
-				const memberIds = new Set(useAppStore.getState().allPlayers.map((p) => p.id));
-				const serverGuests: Player[] = server.playerNames
-					.filter((p) => !memberIds.has(p.playerId))
-					.map((p) => ({ id: p.playerId, name: p.name, gender: p.gender, skills: p.skills }));
-				if (serverGuests.length > 0) {
-					const byId = new Map(serverGuests.map((g) => [g.id, g]));
-					appActions.setSetupGuests((prev) => [
-						...prev.map((g) => byId.get(g.id) ?? g),
-						...serverGuests.filter((g) => !prev.some((p) => p.id === g.id)),
-					]);
-				}
-				setBaseline(server);
-			})
-			.catch(() => { if (!cancelled) setBaselineError(true); });
-		return () => { cancelled = true; };
-	}, [activeSessionId, baselineAttempt]);
-
 	const {
 		allPlayers,
 		isUpdating,
@@ -91,7 +53,7 @@ export default function SessionSetup({ onStart }: Props) {
 		togglePlayer,
 		toggleAll,
 		sessionMeta,
-	} = useSetupPlayers(guests, baseline?.playerIds ?? null);
+	} = useSetupPlayers(guests);
 
 	// 진행 중인 세션이 있으면 보드로, 없으면 홈으로 복귀 (보드 ↔ 세션 설정 왕복)
 	const handleBack = () => navigate(sessionMeta ? "/session" : "/");
@@ -106,10 +68,10 @@ export default function SessionSetup({ onStart }: Props) {
 
 	// 초기 코트수/혼복싱글 복원 (세션 업데이트 모드)
 	const [initialized, setInitialized] = useState(false);
-	if (!initialized && sessionMeta && allPlayers.length > 0 && baseline) {
-		setCourtCount(baseline.courtCount);
-		setSingleWomanIds(new Set(baseline.singleWomanIds));
-		setCockCheck(baseline.cockCheckEnabled);
+	if (!initialized && sessionMeta && allPlayers.length > 0) {
+		setCourtCount(sessionMeta.courtCount);
+		setSingleWomanIds(new Set(sessionMeta.singleWomanIds));
+		setCockCheck(sessionMeta.cockCheckEnabled);
 		setInitialized(true);
 	}
 
@@ -153,8 +115,6 @@ export default function SessionSetup({ onStart }: Props) {
 			singleWomanIds: string[];
 			cockCheckEnabled: boolean;
 		} | null>(null);
-	const [sessionConflictBaseline, setSessionConflictBaseline] =
-		useState<ServerSessionSettings | null>(null);
 	const pendingStartRef = useRef<{
 		selectedPlayers: Player[];
 		settings: SessionSettings;
@@ -190,11 +150,8 @@ export default function SessionSetup({ onStart }: Props) {
 		(p) => p.gender === "F" && selected.has(p.id),
 	);
 
-	// 업데이트 모드에서 서버 기준값으로 폼을 채우기 전엔 저장 불가 — 기본값(코트 2 등)으로 덮어쓰는 것 방지.
-	const formReady = !isUpdating || initialized;
-
 	async function handleStart() {
-		if (submitting || !formReady) return;
+		if (submitting) return;
 		const selectedPlayers = allPlayers.filter((p) => selected.has(p.id));
 
 		const validSingleWomanIds = selectedPlayers
@@ -217,12 +174,7 @@ export default function SessionSetup({ onStart }: Props) {
 					singleWomanIds: settings.singleWomanIds,
 					cockCheckEnabled: settings.cockCheckEnabled,
 				};
-				// 3-way: 내가 연 시점(baseline) 이후 다른 기기가 바꿨고, 내 저장값이 그것과도 다른 항목만 충돌.
-				const conflict = baseline
-					? diffConcurrentChanges(baseline, localSnapshot, serverState).any
-					: true;
-				if (conflict) {
-					setSessionConflictBaseline(baseline);
+				if (diffSessionSettings(localSnapshot, serverState).any) {
 					setSessionConflict(serverState);
 					setSessionConflictLocalSnapshot(localSnapshot);
 					pendingStartRef.current = { selectedPlayers, settings };
@@ -323,14 +275,6 @@ export default function SessionSetup({ onStart }: Props) {
 					zIndex: 50,
 				}}
 			>
-				{isUpdating && baselineError && (
-					<p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
-						현재 세션 설정을 불러오지 못했습니다.{" "}
-						<button type="button" className="underline" onClick={() => { setBaselineError(false); setBaselineAttempt((n) => n + 1); }}>
-							다시 시도
-						</button>
-					</p>
-				)}
 				{saveError && (
 					<p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
 						{saveError}
@@ -339,7 +283,7 @@ export default function SessionSetup({ onStart }: Props) {
 				<button
 					type="button"
 					onClick={handleStart}
-					disabled={selectedCount < 4 || submitting || !formReady}
+					disabled={selectedCount < 4 || submitting}
 					className="btn-solid-blue p-4 text-[17px]"
 				>
 					{submitting
@@ -384,15 +328,12 @@ export default function SessionSetup({ onStart }: Props) {
 			{sessionConflict && sessionConflictLocalSnapshot && (
 				<SessionConflictDialog
 					serverSettings={sessionConflict}
-					baselineSettings={sessionConflictBaseline}
 					localCourtCount={sessionConflictLocalSnapshot.courtCount}
 					localPlayerIds={sessionConflictLocalSnapshot.playerIds}
 					localSingleWomanIds={sessionConflictLocalSnapshot.singleWomanIds}
 					localCockCheckEnabled={sessionConflictLocalSnapshot.cockCheckEnabled}
 					allPlayers={allPlayers}
 					onForceOverwrite={() => {
-						// 확인한 서버 상태가 새 기준 — 저장이 실패해 다시 시도해도 같은 충돌이 반복되지 않게.
-						setBaseline(sessionConflict);
 						setSessionConflict(null);
 						setSessionConflictLocalSnapshot(null);
 						if (pendingStartRef.current) {
@@ -402,17 +343,6 @@ export default function SessionSetup({ onStart }: Props) {
 						}
 					}}
 					onCancel={() => {
-						// 취소 = 다른 기기가 바꾼 항목은 서버값을 받아들인다. 폼을 그대로 두고 기준만 옮기면 다시 저장할 때
-						// 충돌 없이 그 변경을 덮어쓰게 되므로, 충돌 항목만 서버값으로 폼을 맞춘다(나머지 내 편집은 유지).
-						const local = sessionConflictLocalSnapshot;
-						const diff = sessionConflictBaseline
-							? diffConcurrentChanges(sessionConflictBaseline, local, sessionConflict)
-							: diffSessionSettings(local, sessionConflict);
-						if (diff.courtChanged) setCourtCount(sessionConflict.courtCount);
-						if (diff.cockCheckChanged) setCockCheck(sessionConflict.cockCheckEnabled);
-						if (diff.singleChanged) setSingleWomanIds(new Set(sessionConflict.singleWomanIds));
-						if (diff.playersChanged) setSelected(new Set(sessionConflict.playerIds));
-						setBaseline(sessionConflict);
 						setSessionConflict(null);
 						setSessionConflictLocalSnapshot(null);
 						pendingStartRef.current = null;
