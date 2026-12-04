@@ -58,8 +58,8 @@ const Toaster = memo(function Toaster() {
 		<div
 			style={{
 				position: "fixed",
-				left: 0,
-				right: 0,
+				left: "env(safe-area-inset-left, 0px)",
+				right: "env(safe-area-inset-right, 0px)",
 				bottom: "calc(env(safe-area-inset-bottom, 0px) + 24px)",
 				display: "flex",
 				flexDirection: "column",

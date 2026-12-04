@@ -10,7 +10,7 @@ interface LogListProps {
 
 export default function LogList({ logLoading, logs }: LogListProps) {
 	return (
-		<div style={{ padding: "16px", paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
+		<div style={{ padding: "16px", paddingLeft: "max(16px, env(safe-area-inset-left))", paddingRight: "max(16px, env(safe-area-inset-right))", paddingBottom: "max(16px, env(safe-area-inset-bottom))" }}>
 			{logLoading ? (
 				<EmptyState loading style={{ padding: "40px 0 0" }} />
 			) : logs.length === 0 ? (

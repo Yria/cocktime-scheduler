@@ -451,8 +451,8 @@ export default function MemberAdminPage() {
 					width: "100%",
 					display: "flex",
 					flexDirection: "column",
-					paddingLeft: "1.25rem",
-					paddingRight: "1.25rem",
+					paddingLeft: "max(1.25rem, env(safe-area-inset-left))",
+					paddingRight: "max(1.25rem, env(safe-area-inset-right))",
 					paddingTop: "0.75rem",
 					paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
 				}}

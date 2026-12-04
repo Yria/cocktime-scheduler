@@ -23,8 +23,8 @@ const DetachZoneOverlay = memo(function DetachZoneOverlay() {
 			style={{
 				position: "absolute",
 				top: "calc(env(safe-area-inset-top) + 4px)",
-				left: 4,
-				right: 4,
+				left: "max(4px, env(safe-area-inset-left))",
+				right: "max(4px, env(safe-area-inset-right))",
 				height: `${TOOLBAR_H - 8}px`,
 				zIndex: 30, // 네비(z10)·보기전용 오버레이(z25) 위
 				pointerEvents: "none",
