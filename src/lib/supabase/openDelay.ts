@@ -5,7 +5,7 @@ import {
 } from "../schedule/openDelay";
 
 // 늦은 취소·노쇼 → 일요일 공개 신청 1시간 지연(open delay) 데이터 레이어. 규칙과 권한은 전부 서버
-// (마이그레이션 20261217000000_open_delay_strikes.sql)에 있고 여기서는 상태 RPC 를 감싸기만 한다.
+// (마이그레이션 20261217000000_open_delay_strikes.sql, 범위 정정 20261218000000)에 있고 여기서는 상태 RPC 를 감싸기만 한다.
 // 상수·경계의 클라 미러와 응답 파싱은 src/lib/schedule/openDelay.ts.
 
 /**

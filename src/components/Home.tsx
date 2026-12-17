@@ -535,7 +535,7 @@ export default function Home({ onStart }: Props) {
 								onCancelGuest={(gid) => handleCancelGuest(s.id, gid)}
 								onOpenNotice={() => navigate(`/notice/${s.id}`)}
 								joinDelayedUntilMs={
-									delay && isDelayedSession(s, places, delay) ? delay.untilMs : null
+									delay && isDelayedSession(s, delay) ? delay.untilMs : null
 								}
 								openDelayScope={isOpDelayScope(s, places)}
 								onOpenDelayInfo={() => navigate(OPEN_DELAY_NOTICE_PATH)}

@@ -94,7 +94,7 @@ interface Props {
 	 * 홈의 시계가 그 시각을 넘기면 null 로 바뀌어 버튼이 저절로 돌아온다.
 	 */
 	joinDelayedUntilMs?: number | null;
-	/** 늦은 취소 규칙 범위(대관비 없는 회차)인가 — 참여 취소 다이얼로그의 추가 안내 여부. */
+	/** 이 회차에서 늦은 취소가 기록되는가(대관비 없는 회차) — 참여 취소 다이얼로그의 추가 안내 여부. 잠금 범위와는 별개. */
 	openDelayScope?: boolean;
 	/** 늦은 취소·노쇼 규칙 공지 열기(취소 다이얼로그의 '자세히 보기'). 없으면 링크를 그리지 않는다. */
 	onOpenDelayInfo?: () => void;
@@ -837,7 +837,8 @@ export default function ScheduleCard({
 /**
  * 참여 취소·정원 외 늦참 진입 다이얼로그에 덧붙이는 늦은 취소·노쇼 안내(대관비 없는 회차의 확정자만).
  * ConfirmDialog 의 message 는 <p> 안에 그려지므로 블록 요소 대신 block 클래스를 준 span 만 쓴다.
- * 범위는 요일이 아니라 장소(대관비 유무)로 말한다 — 서버 판정이 그렇다.
+ * 기록은 대관비 없는 회차에서만 생기지만(그래서 이 안내도 그 회차에서만 뜬다) 지연은 다음 공개로 열리는
+ * 모든 정기 회차에 걸린다(20261218000000) — 그래서 문구에 "대관비 없는 회차"를 넣지 않는다.
  *  - now  : 이 취소(늦참 전환)가 기록된다 — 주황 면으로 강조.
  *  - soon : 언제부터 기록되는지 + 노쇼도 같다는 정보(취소 다이얼로그만).
  *  - grace: 확정 1시간 안이라 이번엔 기록되지 않는다는 짧은 안내(취소 다이얼로그만).
@@ -884,9 +885,8 @@ function cancelDelayNote(
 				{variant === "latePool"
 					? "시작 1시간 전이 지나 확정 자리를 정원 외 늦참으로 바꾸면 늦은 취소로 기록돼, "
 					: "시작 1시간 전이 지나 취소하면 "}
-				{revealDayLabel(info.revealAtMs, nowMs)} {fmtKoClock(info.revealAtMs)} 일정 공개 때 대관비
-				없는 회차 신청이 1시간 늦은 {fmtKoClock(info.revealAtMs + OPEN_DELAY_MINUTES * 60_000)}부터
-				열려요.
+				{revealDayLabel(info.revealAtMs, nowMs)} {fmtKoClock(info.revealAtMs)} 일정 공개 때 신청이
+				1시간 늦은 {fmtKoClock(info.revealAtMs + OPEN_DELAY_MINUTES * 60_000)}부터 열려요.
 				{variant === "latePool" ? " 늦게라도 실제로 와서 참여하면 기록은 빠져요." : null}
 				{more}
 			</span>
@@ -897,7 +897,7 @@ function cancelDelayNote(
 		return (
 			<span className="block mt-3 text-muted" style={{ wordBreak: "keep-all" }}>
 				회차 시작 1시간 전({fmtDelayHM(info.cutoffMs)})부터는 취소하면{" "}
-				{revealDayLabel(info.revealAtMs, nowMs)} 일정 공개 때 대관비 없는 회차 신청이 1시간 늦게 열려요. 오지
+				{revealDayLabel(info.revealAtMs, nowMs)} 일정 공개 때 신청이 1시간 늦게 열려요. 오지
 				못하면 그 전에 취소해 주세요. 취소 없이 안 오셔도(노쇼) 똑같이 적용돼요.
 				{more}
 			</span>

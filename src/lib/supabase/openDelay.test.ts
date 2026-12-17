@@ -12,7 +12,8 @@ import {
 } from "../schedule/openDelay";
 
 // 늦은 취소·노쇼 → 일요일 공개 신청 지연(20261217000000)을 실제 트리거·실제 join_session 위에서 돌린다.
-// 프로덕션 join_session(20261012020000)을 먼저 올리고 새 마이그레이션을 **두 번** 적용한다(재적용 안전).
+// 프로덕션 join_session(20261012020000)을 먼저 올리고 새 마이그레이션 두 개(20261217000000 → 범위 정정 20261218000000)를
+// 각각 **두 번** 적용한다(재적용 안전). 기록은 대관비 없는 회차에서만 생기고, 신청 지연은 그 주의 모든 정기 회차에 걸린다.
 // 시각은 open_delay_now() 를 GUC 로 바꿔 고정한다 — 마이그레이션이 now() 를 직접 부르지 않는다는 전제를 함께 검증한다.
 // 참여 판정(wait_points_joined)·부과 없음 판정(session_op_free)·카운터(session_counter_sync)는 실제 정의를 복사하고,
 // join_session 의 만석 분기 의존(운영진·신규·티켓)은 이 테스트가 타지 않으므로 고정값 스텁이다.
@@ -23,6 +24,8 @@ const read = (name: string) =>
 		"utf8",
 	);
 const MIGRATION = "20261217000000_open_delay_strikes.sql";
+/** 신청 지연 범위 정정 — 대관비 회차도 막는다(기록 범위는 그대로). */
+const SCOPE_FIX = "20261218000000_open_delay_all_sessions.sql";
 const PROD_JOIN = "20261012020000_join_session_lock_timeout.sql";
 const uid = (n: number) =>
 	`00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -59,13 +62,13 @@ const NOSCHED = 4; // 시각 없음
 const MON_FIRST = 6; // 2026-12-21(월) 18:00 — 시행일 당일
 // 회차 — 2027-01-03 18:00 공개로 열리는 주
 const MON = 10; // 2027-01-04(월) 18:00, 대관비 없음 → 지연 대상
-const MON_PAID = 11; // 같은 시각, 대관비 장소 → 대상 아님
+const MON_PAID = 11; // 같은 시각, 대관비 장소 → 지연 대상(페널티는 모든 정기 회차)
 const SUN_SAME = 12; // 2027-01-03(일) 19:00 — 공개 당일(이미 열려 있던 주) → 대상 아님
 const SUN_NEXT = 13; // 2027-01-10(일) 18:00 — R일+7 → 대상
 const MON_AFTER = 14; // 2027-01-11(월) — R일+8 → 대상 아님
 const TUE_CANCELLED = 15; // 2027-01-05(화), 운영진 취소 → 대상 아님
-const NOPLACE = 16; // 2027-01-06(수), 장소 없음 → session_op_free = true → 대상
-const ONEOFF = 17; // 2027-01-05(화), 대관비 없음이지만 수동 추가 일회성(만든 즉시 열림) → 대상 아님
+const NOPLACE = 16; // 2027-01-06(수), 장소 없음 → 대상
+const ONEOFF = 17; // 2027-01-05(화), 수동 추가 일회성(만든 즉시 열림) → 대상 아님
 
 const kst = (local: string) => `${local}+09:00`;
 const R = kst("2027-01-03T18:00:00");
@@ -310,6 +313,9 @@ beforeAll(async () => {
 	const migration = read(MIGRATION);
 	await db.exec(migration);
 	await db.exec(migration); // 재적용 안전
+	const scopeFix = read(SCOPE_FIX);
+	await db.exec(scopeFix);
+	await db.exec(scopeFix); // 재적용 안전
 	await db.exec(PIN_NOW);
 }, 30000);
 
@@ -383,6 +389,28 @@ describe("마이그레이션 형태", () => {
 		const set = source.indexOf("set local lock_timeout = '5s';");
 		expect(set).toBeGreaterThan(-1);
 		expect(set).toBeLessThan(source.indexOf("create table if not exists public.open_delay_strikes"));
+	});
+
+	it("범위 정정 마이그레이션도 먼저 lock_timeout 5s 를 걸고, 기록 트리거·join_session 은 건드리지 않는다", () => {
+		const source = read(SCOPE_FIX);
+		const set = source.indexOf("set local lock_timeout = '5s';");
+		expect(set).toBeGreaterThan(-1);
+		expect(set).toBeLessThan(source.indexOf("create or replace function"));
+		// 바꾸는 함수는 범위 판정 하나뿐 — 기록(트리거)·가드(join_session) 정의를 다시 쓰지 않는다.
+		expect(source.match(/create or replace function public\.(\w+)/g)).toEqual([
+			"create or replace function public.open_delay_session_in_scope",
+		]);
+	});
+
+	it("범위 판정은 장소(대관비)를 보지 않는다 — 기록 트리거는 여전히 session_op_free 로 가른다", async () => {
+		const scope = await scalar<string>(
+			"select prosrc from pg_proc where proname = 'open_delay_session_in_scope'",
+		);
+		expect(scope).not.toContain("session_op_free");
+		for (const fn of ["trg_attendance_open_delay_on_cancel", "trg_session_open_delay_on_close"]) {
+			const src = await scalar<string>("select prosrc from pg_proc where proname = $1", [fn]);
+			expect(src).toContain("session_op_free");
+		}
 	});
 
 	it("join_session 은 lock_timeout 2s · search_path '' 를 유지한다", async () => {
@@ -783,12 +811,12 @@ describe("신청 지연 판정(open_delay_until)", () => {
 		expect(await until(2, MON, kst("2027-01-03T18:30:00"))).toBeNull();
 	});
 
-	it("대상 회차 = 정기 회차 · 대관비 없음 · KST 날짜 (R일, R일+7] · 취소 아님", async () => {
+	it("대상 회차 = 정기 회차 · KST 날짜 (R일, R일+7] · 취소 아님 — 대관비 회차도 포함(페널티는 모든 회차)", async () => {
 		const at = kst("2027-01-03T18:30:00");
 		expect(await until(1, MON, at)).toBe(UNTIL);
 		expect(await until(1, SUN_NEXT, at)).toBe(UNTIL);
 		expect(await until(1, NOPLACE, at)).toBe(UNTIL);
-		expect(await until(1, MON_PAID, at)).toBeNull();
+		expect(await until(1, MON_PAID, at)).toBe(UNTIL);
 		expect(await until(1, SUN_SAME, at)).toBeNull();
 		expect(await until(1, MON_AFTER, at)).toBeNull();
 		expect(await until(1, TUE_CANCELLED, at)).toBeNull();
@@ -866,15 +894,17 @@ describe("join_session 가드", () => {
 		).toBe(0);
 	});
 
-	it("같은 창에서도 기록 없는 회원 · 대관비 회차는 정상 신청", async () => {
+	it("같은 창에서도 기록 없는 회원은 정상 신청, 기록 있는 회원은 대관비 회차도 막힌다", async () => {
 		await setNow(kst("2027-01-03T18:30:00"));
 		await login(2);
 		expect(await scalar("select status from join_session($1)", [MON])).toBe("confirmed");
-		await login(1);
 		expect(await scalar("select status from join_session($1)", [MON_PAID])).toBe(
 			"confirmed",
 		);
-		// 수동 추가 일회성(대관비 없음)도 이번 공개와 무관하니 그대로 받는다.
+		await login(1);
+		const error = await expectError("select join_session($1)", [MON_PAID], "join_delayed");
+		expect(error.detail).toBe(UNTIL);
+		// 수동 추가 일회성도 이번 공개와 무관하니 그대로 받는다.
 		expect(await scalar("select status from join_session($1)", [ONEOFF])).toBe(
 			"confirmed",
 		);
@@ -926,7 +956,7 @@ describe("open_delay_my_status", () => {
 		expect(status.current).toEqual({
 			reveal_at: R,
 			until: UNTIL,
-			session_ids: [MON, NOPLACE, SUN_NEXT], // 회차 시각순, 대관비·범위 밖·취소 회차 제외
+			session_ids: [MON, MON_PAID, NOPLACE, SUN_NEXT], // 회차 시각순(같으면 id순), 범위 밖·취소·일회성 제외
 			strikes: [
 				{
 					kind: "late_cancel",
@@ -984,7 +1014,7 @@ describe("open_delay_my_status", () => {
 		expect(activeDelay(during, inWindowMs)).toMatchObject({
 			revealAtMs: Date.parse(R),
 			untilMs: Date.parse(UNTIL),
-			sessionIds: [MON, NOPLACE, SUN_NEXT],
+			sessionIds: [MON, MON_PAID, NOPLACE, SUN_NEXT],
 		});
 	});
 });

@@ -230,30 +230,31 @@ describe("isDelayedSession", () => {
 		strikes: [],
 	};
 	it("지연 없음이면 false", () => {
-		expect(isDelayedSession(sess(), PLACES, null)).toBe(false);
+		expect(isDelayedSession(sess(), null)).toBe(false);
 	});
 	it("서버 목록이 있으면 그것만 본다", () => {
 		const d = { ...derived, sessionIds: [10] };
-		expect(isDelayedSession(sess({ id: 10 }), PLACES, d)).toBe(true);
-		expect(isDelayedSession(sess({ id: 11 }), PLACES, d)).toBe(false);
+		expect(isDelayedSession(sess({ id: 10 }), d)).toBe(true);
+		expect(isDelayedSession(sess({ id: 11 }), d)).toBe(false);
 	});
 	it("직접 계산: KST 날짜 (공개 일요일, +7일] 만", () => {
-		expect(isDelayedSession(sess(), PLACES, derived)).toBe(true); // 월 1/4
-		expect(isDelayedSession(sess({ scheduled_at: iso("2027-01-03T19:00:00") }), PLACES, derived)).toBe(false); // 공개 당일
-		expect(isDelayedSession(sess({ scheduled_at: iso("2027-01-10T18:00:00") }), PLACES, derived)).toBe(true); // +7 일요일
-		expect(isDelayedSession(sess({ scheduled_at: iso("2027-01-11T00:00:00") }), PLACES, derived)).toBe(false); // +8
+		expect(isDelayedSession(sess(), derived)).toBe(true); // 월 1/4
+		expect(isDelayedSession(sess({ scheduled_at: iso("2027-01-03T19:00:00") }), derived)).toBe(false); // 공개 당일
+		expect(isDelayedSession(sess({ scheduled_at: iso("2027-01-10T18:00:00") }), derived)).toBe(true); // +7 일요일
+		expect(isDelayedSession(sess({ scheduled_at: iso("2027-01-11T00:00:00") }), derived)).toBe(false); // +8
 	});
-	it("직접 계산: 대관 장소·모르는 장소·취소 회차는 막지 않는다, 장소 없음은 막는다", () => {
-		expect(isDelayedSession(sess({ place_id: 2 }), PLACES, derived)).toBe(false);
-		expect(isDelayedSession(sess({ place_id: 99 }), PLACES, derived)).toBe(false);
-		expect(isDelayedSession(sess({ status: "cancelled" }), PLACES, derived)).toBe(false);
-		expect(isDelayedSession(sess({ place_id: null }), PLACES, derived)).toBe(true);
+	it("직접 계산: 장소는 보지 않는다(대관 장소·모르는 장소·장소 없음 모두 막음), 취소 회차는 막지 않는다", () => {
+		// 페널티는 모든 정기 회차 — 기록이 생기는 범위(대관비 없음)와 다르다(20261218000000).
+		expect(isDelayedSession(sess({ place_id: 2 }), derived)).toBe(true);
+		expect(isDelayedSession(sess({ place_id: 99 }), derived)).toBe(true);
+		expect(isDelayedSession(sess({ place_id: null }), derived)).toBe(true);
+		expect(isDelayedSession(sess({ status: "cancelled" }), derived)).toBe(false);
 	});
 	it("직접 계산: 수동 추가 일회성(recurring_schedule_id null)은 공개와 무관하니 막지 않는다", () => {
-		expect(isDelayedSession(sess({ recurring_schedule_id: null }), PLACES, derived)).toBe(false);
+		expect(isDelayedSession(sess({ recurring_schedule_id: null }), derived)).toBe(false);
 		// 서버 목록이 있으면 그것만 본다(서버도 일회성은 빼고 준다).
 		expect(
-			isDelayedSession(sess({ recurring_schedule_id: null }), PLACES, { ...derived, sessionIds: [10] }),
+			isDelayedSession(sess({ recurring_schedule_id: null }), { ...derived, sessionIds: [10] }),
 		).toBe(true);
 	});
 });

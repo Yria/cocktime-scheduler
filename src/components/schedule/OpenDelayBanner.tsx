@@ -28,15 +28,16 @@ function reasonLine(strikes: OpenDelayStrike[]): string | null {
 }
 
 const activeTitle = (untilMs: number) =>
-	`늦은 취소·노쇼 기록이 있어 이번 대관비 없는 회차는 ${fmtKoClock(untilMs)}부터 신청할 수 있어요.`;
+	`늦은 취소·노쇼 기록이 있어 이번에 열린 회차는 ${fmtKoClock(untilMs)}부터 신청할 수 있어요.`;
 
 /**
  * 내 늦은 취소·노쇼 안내 배너(홈, 일정 목록 위). 본인에게만 보이고 해당이 없으면 아무것도 그리지 않는다.
- *  - 지금 지연 중(공개 ~ 공개+60분): 이번 대관비 없는 회차는 몇 시부터 신청되는지.
+ *  - 지금 지연 중(공개 ~ 공개+60분): 이번에 열린 회차는 몇 시부터 신청되는지.
  *  - 다음 공개에 반영될 기록이 있음: 그 공개 때 늦게 열린다는 것 + 사유.
  *  - 막 풀림(해제 ~ +10분): "이제 신청할 수 있어요" — 19:00 정각에 배너가 사라지면 아래 일정 카드가 배너
  *    높이만큼 위로 밀려, 잠긴 버튼을 연타하던 손가락이 엉뚱한 걸 누른다. 같은 모양으로 자리를 지킨다.
- * 범위는 요일이 아니라 장소(대관비 유무)로 말한다 — 서버 판정이 그렇다(공휴일 일회성 회차에서 어긋나지 않게).
+ * 지연은 그 주에 열린 모든 정기 회차에 걸리므로(20261218000000) 문구에 장소·요일 범위를 넣지 않는다.
+ * 기록이 생기는 범위(대관비 없는 회차)는 취소 다이얼로그와 공지가 말한다.
  * 탭하면 규칙 공지로 간다. 좌측 색 스트라이프 대신 면 틴트로만 구분한다(카드 border-left 금지 규약).
  */
 export default function OpenDelayBanner({ nowMs }: Props) {
@@ -54,10 +55,10 @@ export default function OpenDelayBanner({ nowMs }: Props) {
 		title = activeTitle(active.untilMs);
 		strikes = active.strikes;
 	} else if (upcoming) {
-		title = `${revealDayLabel(Date.parse(upcoming.revealAt), nowMs)} 일정 공개 때 대관비 없는 회차 신청이 ${fmtKoClock(Date.parse(upcoming.until))}부터 열려요.`;
+		title = `${revealDayLabel(Date.parse(upcoming.revealAt), nowMs)} 일정 공개 때 신청이 ${fmtKoClock(Date.parse(upcoming.until))}부터 열려요.`;
 		strikes = upcoming.strikes;
 	} else if (ended) {
-		title = "이제 대관비 없는 회차도 신청할 수 있어요.";
+		title = "이제 신청할 수 있어요.";
 		ghost = activeTitle(Date.parse(ended.until));
 		strikes = ended.strikes;
 	} else {

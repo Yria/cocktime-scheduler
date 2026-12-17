@@ -5,7 +5,9 @@ import { fmtHM } from "./timeFmt";
 // 늦은 취소·노쇼 → 일요일 공개 신청 1시간 지연(open delay)의 클라 미러.
 //
 // 규칙의 진실은 서버다(마이그레이션 20261217000000_open_delay_strikes.sql — 스트라이크 기록 트리거,
-// join_session 의 'join_delayed' 가드, 상태 RPC open_delay_my_status). 여기 있는 것은 화면이
+// join_session 의 'join_delayed' 가드, 상태 RPC open_delay_my_status. 잠그는 회차 범위는
+// 20261218000000_open_delay_all_sessions.sql 에서 정정: 기록은 대관비 없는 회차에서만 생기고,
+// 지연은 그 주에 열린 모든 정기 회차에 걸린다). 여기 있는 것은 화면이
 // 미리 알려 주기 위한 미러뿐이라, 상수·경계가 서버와 어긋나면 다이얼로그와 버튼이 거짓말을 한다.
 // 서버 쪽을 바꾸면 이 파일의 상수·경계 테스트(openDelay.test.ts)도 같이 고친다.
 //
@@ -73,10 +75,11 @@ export function nextRevealAtMs(nowMs: number): number {
 	return revealAtMs(nowMs) + 7 * DAY_MS;
 }
 
-// ── 적용 범위 ──────────────────────────────────────────────────
+// ── 기록 범위 ──────────────────────────────────────────────────
 
 /**
- * 이 회차가 규칙 범위(대관비 없는 장소)인가 — 서버 session_op_free 미러(취소·늦참 다이얼로그 안내용).
+ * 이 회차에서 늦은 취소·노쇼가 **기록되는가**(대관비 없는 장소) — 서버 session_op_free 미러(취소·늦참 다이얼로그 안내용).
+ * 신청을 **잠그는** 범위가 아니다 — 그건 장소와 무관한 isDelayedSession(20261218000000).
  * 장소가 없으면(place_id null) 서버와 같이 범위다.
  *
  * 장소 id 가 있는데 목록에서 못 찾으면 **범위 아님**으로 본다(서버의 coalesce(…, false) 와 일부러 다르다).
@@ -175,7 +178,7 @@ export interface OpenDelayWindow {
 }
 
 export interface OpenDelayCurrent extends OpenDelayWindow {
-	/** 지금 신청이 막힌 회차 id(서버 계산: 정기 회차 · 대관비 없음 · 이번 공개로 열린 주 · 취소 아님). */
+	/** 지금 신청이 막힌 회차 id(서버 계산: 정기 회차 · 이번 공개로 열린 주 · 취소 아님 — 장소 무관). */
 	sessionIds: number[];
 }
 
@@ -337,28 +340,20 @@ export function justEndedDelay(
 }
 
 /**
- * 이 회차의 [참석하기]를 막아야 하나. 서버 가드의 범위 미러:
- * 정기 회차 · 대관비 없는 회차 · KST 날짜가 (공개 일요일, +7일] · 취소 아님.
- * 서버가 준 목록이 있으면 그것만 믿는다. 직접 계산할 때는 장소를 확실히 아는 경우만 범위로 친다 —
- * 잘못 막으면 서버는 받아 주는데 화면이 버튼을 잠가 버리므로(반대로 못 막은 건 서버가 거절해 준다).
+ * 이 회차의 [참석하기]를 막아야 하나. 서버 가드의 범위 미러(20261218000000):
+ * 정기 회차 · KST 날짜가 (공개 일요일, +7일] · 취소 아님. **장소(대관비)는 보지 않는다** — 기록은
+ * 대관비 없는 회차에서만 생기지만(isOpDelayScope), 페널티는 그 주에 열린 모든 정기 회차에 걸린다.
+ * 서버가 준 목록이 있으면 그것만 믿는다.
  * 수동 추가 일회성(recurring_schedule_id null)은 만든 즉시 열려 신청을 받던 회차라 공개와 무관하다.
  */
 export function isDelayedSession(
-	session: Pick<
-		SessionRow,
-		"id" | "scheduled_at" | "place_id" | "status" | "recurring_schedule_id"
-	>,
-	places: ReadonlyArray<Pick<PlaceRow, "id" | "charges_court_fee">>,
+	session: Pick<SessionRow, "id" | "scheduled_at" | "status" | "recurring_schedule_id">,
 	delay: ActiveDelay | null,
 ): boolean {
 	if (!delay) return false;
 	if (delay.sessionIds) return delay.sessionIds.includes(session.id);
 	if (!session.scheduled_at || session.status === "cancelled") return false;
 	if (session.recurring_schedule_id == null) return false;
-	const knownOpFree =
-		session.place_id == null ||
-		places.some((p) => p.id === session.place_id && !p.charges_court_fee);
-	if (!knownOpFree) return false;
 	const sunday = kstDayIndex(delay.revealAtMs);
 	const day = kstDayIndex(Date.parse(session.scheduled_at));
 	return day > sunday && day <= sunday + 7;
