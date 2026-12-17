@@ -127,6 +127,15 @@ export default function HeaderMenu() {
 					>
 						알림 설정
 					</button>
+					{/* 홈 배너는 최신 공지 1건뿐 — 지난 공지는 여기서 찾는다 */}
+					<button
+						type="button"
+						onClick={run(() => navigate("/notices"))}
+						className={`${itemClass} text-strong`}
+						style={itemStyle}
+					>
+						공지사항
+					</button>
 					{isAdmin && (
 						<button
 							type="button"

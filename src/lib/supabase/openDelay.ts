@@ -1,0 +1,28 @@
+import { supabase } from "./client";
+import {
+	parseOpenDelayStatus,
+	type OpenDelayStatus,
+} from "../schedule/openDelay";
+
+// 늦은 취소·노쇼 → 일요일 공개 신청 1시간 지연(open delay) 데이터 레이어. 규칙과 권한은 전부 서버
+// (마이그레이션 20261217000000_open_delay_strikes.sql)에 있고 여기서는 상태 RPC 를 감싸기만 한다.
+// 상수·경계의 클라 미러와 응답 파싱은 src/lib/schedule/openDelay.ts.
+
+/**
+ * 내 지연 상태(open_delay_my_status). 실패하면 null — **콘솔 경고만** 남긴다.
+ * 프론트가 DB 마이그레이션보다 먼저 배포되면 이 RPC 가 404 로 떨어지는데, 그때도 앱(특히 신청)은
+ * 평소대로 돌아야 한다. 안내가 빠질 뿐 실제로 막는 것은 서버 가드(join_delayed)다.
+ */
+export async function fetchOpenDelayStatus(): Promise<OpenDelayStatus | null> {
+	try {
+		const { data, error } = await supabase.rpc("open_delay_my_status");
+		if (error || data == null) {
+			if (error) console.warn("fetchOpenDelayStatus:", error.message);
+			return null;
+		}
+		return parseOpenDelayStatus(data);
+	} catch (e) {
+		console.warn("fetchOpenDelayStatus:", e);
+		return null;
+	}
+}

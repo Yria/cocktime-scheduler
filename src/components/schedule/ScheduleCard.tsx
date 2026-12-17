@@ -10,6 +10,15 @@ import { fmtClock, fmtRange } from "../../lib/schedule/timeFmt";
 import { isLatePoolArrival, latePoolCutoffMs } from "../../lib/schedule/latePool";
 import { waitDisplay, guestCapForSession, splitConfirmedByCapacity, freepassSummary } from "../../lib/schedule/waitStatus";
 import { fetchTicketOptions, type TicketOptions } from "../../lib/supabase/waitPoints";
+import {
+	OPEN_DELAY_MINUTES,
+	cancelStrikeRisk,
+	eventClockMs,
+	fmtDelayHM,
+	fmtKoClock,
+	revealDayLabel,
+	type CancelStrikeInfo,
+} from "../../lib/schedule/openDelay";
 import { useWaitPointStore } from "../../store/waitPointStore";
 import { openPlaceMap, type PlaceMapTarget } from "../../lib/kakaoMap";
 import GuestSection from "./GuestSection";
@@ -79,6 +88,16 @@ interface Props {
 	onCancelGuest: (guestMemberId: string) => void;
 	/** 정모 회차: 대진표·안내 페이지로 진입. */
 	onOpenNotice?: () => void;
+	/**
+	 * 늦은 취소·노쇼 지연으로 지금 이 회차 신청이 막혀 있으면 풀리는 시각(ms). 있으면 [참석하기] 대신
+	 * '19:00부터 신청'(비활성)을 그린다. 서버(join_delayed)가 진실이고 이건 헛탭을 줄이는 보조일 뿐이다.
+	 * 홈의 시계가 그 시각을 넘기면 null 로 바뀌어 버튼이 저절로 돌아온다.
+	 */
+	joinDelayedUntilMs?: number | null;
+	/** 늦은 취소 규칙 범위(대관비 없는 회차)인가 — 참여 취소 다이얼로그의 추가 안내 여부. */
+	openDelayScope?: boolean;
+	/** 늦은 취소·노쇼 규칙 공지 열기(취소 다이얼로그의 '자세히 보기'). 없으면 링크를 그리지 않는다. */
+	onOpenDelayInfo?: () => void;
 }
 
 export default function ScheduleCard({
@@ -105,6 +124,9 @@ export default function ScheduleCard({
 	onAddGuest,
 	onCancelGuest,
 	onOpenNotice,
+	joinDelayedUntilMs = null,
+	openDelayScope = false,
+	onOpenDelayInfo,
 }: Props) {
 	// 처리 중이 길어지면(공개 직후 서버 몰림) 눌렸다는 사실과 기다리는 중임을 문구로 알린다.
 	const [slow, setSlow] = useState(false);
@@ -118,14 +140,19 @@ export default function ScheduleCard({
 	}, [busy]);
 	const [showParticipants, setShowParticipants] = useState(false);
 	const [showCarpoolBuilder, setShowCarpoolBuilder] = useState(false);
-	const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+	// 참여취소 재확인 — 연 시각(ms)을 담는다. 늦은 취소 안내는 '지금 누르면'을 판정해야 하는데 렌더 중에
+	// 시계를 읽지 않으려고 버튼을 누른 순간의 시각을 고정해 쓴다. 열어 둔 사이 기록 구간에 들어서면
+	// [참여 취소]를 누를 때 다시 판정해 경고를 보여 주고 한 번 더 묻는다(escalatedToNow).
+	const [cancelAskAt, setCancelAskAt] = useState<number | null>(null);
 	// 완전 늦참(2/3 지점 이후) 입장 확인 대기
 	const [showLateJoinConfirm, setShowLateJoinConfirm] = useState(false);
-	// 정원외늦참 '진입' 확인 대기 — { 후보 오프셋 }. null=대기 없음.
+	// 정원외늦참 '진입' 확인 대기 — { 후보 오프셋, 연 시각 }. null=대기 없음.
 	// (복귀·같은 존 이동은 모달 없이 바로 적용하므로 진입 케이스만 여기 담긴다.)
-	const [pendingLate, setPendingLate] = useState<{ minutes: number } | null>(
-		null,
-	);
+	// askedAt: 확정 자리를 늦참으로 옮기는 것도 시작 1시간 전부터는 늦은 취소라 취소 다이얼로그와 같이 판정한다.
+	const [pendingLate, setPendingLate] = useState<{
+		minutes: number;
+		askedAt: number;
+	} | null>(null);
 	const [lateBusy, setLateBusy] = useState(false);
 	// 우선참여권 사용 확인 대기 — 서버(wait_ticket_options)가 "쓸 수 있다"고 답한 경우에만 채워진다.
 	const [ticketAsk, setTicketAsk] = useState<TicketOptions | null>(null);
@@ -188,6 +215,20 @@ export default function ScheduleCard({
 		(a) => a.meal_joining,
 	).length;
 
+	// 지금(nowMs) 내 참석을 빼면(취소·확정 → 정원 외 늦참) 늦은 취소로 기록되나 — 서버 트리거 미러.
+	const strikeRiskAt = (nowMs: number) =>
+		cancelStrikeRisk({
+			status: mine?.status,
+			confirmedAt: mine?.confirmed_at,
+			scheduledAt: s.scheduled_at,
+			opFree: openDelayScope,
+			nowMs,
+		});
+	// 다이얼로그를 연 뒤 기록 구간(now)에 들어섰나 — 그렇다면 그대로 실행하지 않고 경고를 보여 다시 묻는다
+	// (예: 16:59:30 에 열어 17:00:10 에 누름, 확정 1시간 유예가 열어 둔 사이 끝남).
+	const escalatedToNow = (askedAt: number, nowMs: number) =>
+		strikeRiskAt(nowMs).risk === "now" && strikeRiskAt(askedAt).risk !== "now";
+
 	// 늦참 슬라이더 표시값 — 경계 확인 대기 중이면 후보값을 미리 보여준다(확정 전까지 서버 미반영).
 	const committedLate = mine?.late_minutes ?? 0;
 	const sliderLate = pendingLate ? pendingLate.minutes : committedLate;
@@ -214,7 +255,7 @@ export default function ScheduleCard({
 			return;
 		}
 		if (willPool) {
-			setPendingLate({ minutes }); // 진입 — 확인
+			setPendingLate({ minutes, askedAt: eventClockMs() }); // 진입 — 확인(연 순간의 시각)
 		} else {
 			void applyLate(minutes); // 복귀 — 바로 적용
 		}
@@ -230,8 +271,12 @@ export default function ScheduleCard({
 		}
 		return true;
 	};
-	const confirmLate = async () => {
+	const confirmLate = async (atMs: number) => {
 		if (!pendingLate) return;
+		if (escalatedToNow(pendingLate.askedAt, atMs)) {
+			setPendingLate({ ...pendingLate, askedAt: atMs }); // 경고를 띄워 다시 묻는다
+			return;
+		}
 		const ok = await applyLate(pendingLate.minutes);
 		// 성공해야 다이얼로그를 닫는다(실패면 유지 — 슬라이더 원복 방지).
 		if (ok) setPendingLate(null);
@@ -372,7 +417,7 @@ export default function ScheduleCard({
 							</span>
 							<button
 								type="button"
-								onClick={() => setShowCancelConfirm(true)}
+								onClick={() => setCancelAskAt(Date.now())}
 								disabled={busy}
 								style={chipBtn("#ef4444", busy)}
 							>
@@ -389,7 +434,7 @@ export default function ScheduleCard({
 							</span>
 							<button
 								type="button"
-								onClick={() => setShowCancelConfirm(true)}
+								onClick={() => setCancelAskAt(Date.now())}
 								disabled={busy}
 								style={chipBtn("#ef4444", busy)}
 							>
@@ -404,13 +449,32 @@ export default function ScheduleCard({
 							</span>
 							<button
 								type="button"
-								onClick={() => setShowCancelConfirm(true)}
+								onClick={() => setCancelAskAt(Date.now())}
 								disabled={busy}
 								style={chipBtn("#ef4444", busy)}
 							>
 								{busy ? "처리 중…" : "취소"}
 							</button>
 						</div>
+					) : joinable && joinDelayedUntilMs != null ? (
+						// 늦은 취소·노쇼 지연 중 — 공개 1시간 뒤에 열린다. 누를 수 없음을 버튼 모양으로 보인다.
+						<button
+							type="button"
+							disabled
+							aria-label={`늦은 취소·노쇼 기록으로 ${fmtDelayHM(joinDelayedUntilMs)}부터 신청할 수 있어요`}
+							className="text-muted"
+							style={{
+								fontSize: 13,
+								fontWeight: 700,
+								background: "rgba(100,116,139,0.12)",
+								border: "none",
+								borderRadius: 8,
+								padding: "7px 12px",
+								cursor: "not-allowed",
+							}}
+						>
+							{fmtDelayHM(joinDelayedUntilMs)}부터 신청
+						</button>
 					) : joinable ? (
 						<button
 							type="button"
@@ -595,26 +659,45 @@ export default function ScheduleCard({
 				onSetGuestMeal={onSetGuestMeal}
 			/>
 
-			{/* 참여취소 재확인 — 실수 취소 방지(대기/참석/정원 외 늦참 문구 분기) */}
-			{showCancelConfirm && (
+			{/* 참여취소 재확인 — 실수 취소 방지(대기/참석/정원 외 늦참 문구 분기).
+			    대관비 없는 회차의 확정자에게는 늦은 취소·노쇼 지연 안내를 한 줄 덧붙인다(cancelDelayNote). */}
+			{cancelAskAt != null && (
 				<ConfirmDialog
 					title="참여를 취소할까요?"
 					message={
-						mine?.status === "waitlisted"
-							? "대기 신청이 취소됩니다."
-							: mine?.status === "late_pool"
-								? "정원 외 늦참 신청이 취소됩니다."
-								: "참석 신청이 취소됩니다. 대기자가 있으면 자동으로 승급될 수 있어요."
+						<>
+							{mine?.status === "waitlisted"
+								? "대기 신청이 취소됩니다."
+								: mine?.status === "late_pool"
+									? "정원 외 늦참 신청이 취소됩니다."
+									: "참석 신청이 취소됩니다. 대기자가 있으면 자동으로 승급될 수 있어요."}
+							{cancelDelayNote(
+								strikeRiskAt(cancelAskAt),
+								cancelAskAt,
+								onOpenDelayInfo
+									? () => {
+											setCancelAskAt(null);
+											onOpenDelayInfo();
+										}
+									: undefined,
+								"cancel",
+							)}
+						</>
 					}
 					confirmLabel="참여 취소"
 					cancelLabel="닫기"
 					tone="danger"
 					onConfirm={() => {
-						setShowCancelConfirm(false);
+						const t = Date.now();
+						if (escalatedToNow(cancelAskAt, t)) {
+							setCancelAskAt(t); // 연 사이 기록 구간에 들어섰다 — 경고를 보여 주고 다시 묻는다
+							return;
+						}
+						setCancelAskAt(null);
 						onCancel();
 					}}
-					onCancel={() => setShowCancelConfirm(false)}
-					onDismiss={() => setShowCancelConfirm(false)}
+					onCancel={() => setCancelAskAt(null)}
+					onDismiss={() => setCancelAskAt(null)}
 				/>
 			)}
 
@@ -672,20 +755,36 @@ export default function ScheduleCard({
 			{pendingLate && (
 				<ConfirmDialog
 					title="정원 외 늦참으로 신청할까요?"
-					message={`${
-						poolCutoffClock ? `${poolCutoffClock} 이후 도착이라 ` : ""
-					}정원과 별도로 접수돼요. 도착했을 때 자리가 있으면 바로 참여하고, 없으면 대기합니다. 정원 확정 인원에는 포함되지 않아요.${
-						myNewbieGrace ? NEWBIE_GRACE_HINT : ""
-					}${
-						mine?.status === "confirmed" && waiting.length > 0
-							? " 내 확정 자리는 대기 1순위에게 넘어가요."
-							: ""
-					}`}
+					message={
+						<>
+							{`${
+								poolCutoffClock ? `${poolCutoffClock} 이후 도착이라 ` : ""
+							}정원과 별도로 접수돼요. 도착했을 때 자리가 있으면 바로 참여하고, 없으면 대기합니다. 정원 확정 인원에는 포함되지 않아요.${
+								myNewbieGrace ? NEWBIE_GRACE_HINT : ""
+							}${
+								mine?.status === "confirmed" && waiting.length > 0
+									? " 내 확정 자리는 대기 1순위에게 넘어가요."
+									: ""
+							}`}
+							{/* 확정 자리를 시작 1시간 전부터 늦참으로 옮기면 서버가 늦은 취소로 기록한다. */}
+							{cancelDelayNote(
+								strikeRiskAt(pendingLate.askedAt),
+								pendingLate.askedAt,
+								onOpenDelayInfo
+									? () => {
+											setPendingLate(null);
+											onOpenDelayInfo();
+										}
+									: undefined,
+								"latePool",
+							)}
+						</>
+					}
 					confirmLabel="늦참으로 신청"
 					cancelLabel="닫기"
 					busy={lateBusy}
 					busyLabel="처리 중…"
-					onConfirm={confirmLate}
+					onConfirm={() => void confirmLate(Date.now())}
 					onCancel={() => setPendingLate(null)}
 					onDismiss={() => setPendingLate(null)}
 				/>
@@ -733,6 +832,85 @@ export default function ScheduleCard({
 			)}
 		</div>
 	);
+}
+
+/**
+ * 참여 취소·정원 외 늦참 진입 다이얼로그에 덧붙이는 늦은 취소·노쇼 안내(대관비 없는 회차의 확정자만).
+ * ConfirmDialog 의 message 는 <p> 안에 그려지므로 블록 요소 대신 block 클래스를 준 span 만 쓴다.
+ * 범위는 요일이 아니라 장소(대관비 유무)로 말한다 — 서버 판정이 그렇다.
+ *  - now  : 이 취소(늦참 전환)가 기록된다 — 주황 면으로 강조.
+ *  - soon : 언제부터 기록되는지 + 노쇼도 같다는 정보(취소 다이얼로그만).
+ *  - grace: 확정 1시간 안이라 이번엔 기록되지 않는다는 짧은 안내(취소 다이얼로그만).
+ * latePool 은 now 만 알린다 — 그 전의 늦참 전환은 기록과 무관하고, 결국 와서 참여하면 기록이 빠진다(정시로 되돌려도 같다).
+ */
+function cancelDelayNote(
+	info: CancelStrikeInfo,
+	nowMs: number,
+	onMore: (() => void) | undefined,
+	variant: "cancel" | "latePool",
+): React.ReactNode {
+	const more = onMore ? (
+		<>
+			{" "}
+			<button
+				type="button"
+				onClick={onMore}
+				style={{
+					background: "none",
+					border: "none",
+					padding: 0,
+					color: "#0b84ff",
+					fontWeight: 700,
+					cursor: "pointer",
+					whiteSpace: "nowrap",
+				}}
+			>
+				자세히 보기
+			</button>
+		</>
+	) : null;
+	if (info.risk === "now" && info.revealAtMs != null) {
+		return (
+			<span
+				className="block mt-3 text-strong"
+				style={{
+					background: "rgba(255,149,0,0.14)",
+					borderRadius: 10,
+					padding: "10px 12px",
+					fontWeight: 600,
+					wordBreak: "keep-all",
+				}}
+			>
+				{variant === "latePool"
+					? "시작 1시간 전이 지나 확정 자리를 정원 외 늦참으로 바꾸면 늦은 취소로 기록돼, "
+					: "시작 1시간 전이 지나 취소하면 "}
+				{revealDayLabel(info.revealAtMs, nowMs)} {fmtKoClock(info.revealAtMs)} 일정 공개 때 대관비
+				없는 회차 신청이 1시간 늦은 {fmtKoClock(info.revealAtMs + OPEN_DELAY_MINUTES * 60_000)}부터
+				열려요.
+				{variant === "latePool" ? " 늦게라도 실제로 와서 참여하면 기록은 빠져요." : null}
+				{more}
+			</span>
+		);
+	}
+	if (variant === "latePool") return null;
+	if (info.risk === "soon" && info.cutoffMs != null && info.revealAtMs != null) {
+		return (
+			<span className="block mt-3 text-muted" style={{ wordBreak: "keep-all" }}>
+				회차 시작 1시간 전({fmtDelayHM(info.cutoffMs)})부터는 취소하면{" "}
+				{revealDayLabel(info.revealAtMs, nowMs)} 일정 공개 때 대관비 없는 회차 신청이 1시간 늦게 열려요. 오지
+				못하면 그 전에 취소해 주세요. 취소 없이 안 오셔도(노쇼) 똑같이 적용돼요.
+				{more}
+			</span>
+		);
+	}
+	if (info.risk === "grace") {
+		return (
+			<span className="block mt-3 text-muted" style={{ wordBreak: "keep-all" }}>
+				확정된 지 1시간이 안 돼 이번 취소는 신청 제한에 들어가지 않아요.
+			</span>
+		);
+	}
+	return null;
 }
 
 function chipBtn(color: string, busy: boolean): React.CSSProperties {

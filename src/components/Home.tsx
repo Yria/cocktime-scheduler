@@ -11,17 +11,29 @@ import {
 } from "../store/installPromptStore";
 import { scheduleActions, useScheduleStore } from "../store/scheduleStore";
 import { waitPointActions, useWaitPointStore } from "../store/waitPointStore";
+import { openDelayActions, useOpenDelayStore } from "../store/openDelayStore";
 import { MATCH_RESULT_ENABLED } from "../lib/rating/featureFlag";
 import { ratingActions } from "../store/ratingStore";
 import { latePoolCutoffMs } from "../lib/schedule/latePool";
 import { isNewbieNowKST } from "../lib/schedule/waitStatus";
+import {
+	OPEN_DELAY_NOTICE_PATH,
+	activeDelay,
+	delayedUntilMsForError,
+	fmtDelayHM,
+	isDelayedSession,
+	isOpDelayScope,
+	pendingRevealAtMs,
+} from "../lib/schedule/openDelay";
 import { buildPlaceMapTarget } from "../lib/kakaoMap";
 import AppScreen from "./common/AppScreen";
 import HeaderMenu from "./common/HeaderMenu";
 import InstallPromptToast from "./common/InstallPromptToast";
 import NotificationBell from "./common/NotificationBell";
+import NoticeBanner from "./notice/NoticeBanner";
 import ProfileSetup from "./ProfileSetup";
 import ScheduleCard from "./schedule/ScheduleCard";
+import OpenDelayBanner from "./schedule/OpenDelayBanner";
 import EmptyState from "./shared/EmptyState";
 import HeaderTicketBadge from "./vfx/HeaderTicketBadge";
 import Spinner from "./shared/Spinner";
@@ -31,7 +43,13 @@ interface Props {
 	onStart: () => void;
 }
 
-function joinErrorMsg(e?: string): string {
+/** @param delayedUntilMs join_delayed 일 때 신청이 열리는 시각(모르면 null). */
+function joinErrorMsg(e?: string, delayedUntilMs: number | null = null): string {
+	// 늦은 취소·노쇼 지연(공개 뒤 1시간) — 아래 일반 'not open' 계열보다 먼저 본다.
+	if (e?.includes("join_delayed"))
+		return `늦은 취소·노쇼 기록이 있어 이번 공개 회차는 ${
+			delayedUntilMs != null ? fmtDelayHM(delayedUntilMs) : "공개 1시간 뒤"
+		}부터 신청할 수 있어요`;
 	if (e?.includes("already joined")) return "이미 신청했습니다";
 	if (e?.includes("not open yet")) return "아직 신청 기간이 아닙니다";
 	if (e?.includes("session ended")) return "이미 종료된 일정입니다";
@@ -103,6 +121,8 @@ export default function Home({ onStart }: Props) {
 	const myMembershipStartedAt = useAuthStore((s) => s.myMembershipStartedAt);
 	const myCreatedAt = useAuthStore((s) => s.myCreatedAt);
 	const sessionMeta = useAppStore((s) => s.sessionMeta);
+	// 늦은 취소·노쇼 지연 상태 — 일정 목록과 같은 때(scheduleActions.load) 함께 받는다.
+	const openDelayStatus = useOpenDelayStore((s) => s.status);
 	const schedules = useScheduleStore((s) => s.schedules);
 	const places = useScheduleStore((s) => s.places);
 	const attendances = useScheduleStore((s) => s.attendances);
@@ -133,6 +153,31 @@ export default function Home({ onStart }: Props) {
 		return () => clearInterval(id);
 	}, []);
 
+	// 늦은 취소·노쇼 지연 중이면 풀리는 시각(19:00)에 정확히 한 번 더 시계를 돌린다. 30초 틱만 기다리면
+	// 이미 1시간 늦게 시작하는 사람이 최대 30초를 더 잃는다(서버는 19:00 정각부터 받아 준다).
+	const delay = activeDelay(openDelayStatus, now);
+	const delayUntilMs = delay?.untilMs ?? null;
+	useEffect(() => {
+		if (delayUntilMs == null) return;
+		const wait = delayUntilMs - Date.now();
+		if (wait <= 0) return;
+		const t = setTimeout(() => setNow(Date.now()), wait + 250);
+		return () => clearTimeout(t);
+	}, [delayUntilMs]);
+
+	// 공개(18:00) 순간에도 시계를 한 번 더 돌린다 — 30초 틱만 기다리면 18:00 부터 최대 30초 동안 새로 열린
+	// 회차가 활성 [참석하기]로 보여 헛탭(서버 거절)을 부른다. 받아 둔 next 는 18:00:00 에, 공개 직후 새로 받은
+	// current 가 멈춘 시계보다 앞서 있으면 곧바로 돈다. now 도 의존성이라 타이머가 조금 일찍 깨도 다시 건다.
+	const pendingRevealMs = pendingRevealAtMs(openDelayStatus, now);
+	useEffect(() => {
+		if (pendingRevealMs == null) return;
+		const t = setTimeout(
+			() => setNow(Date.now()),
+			Math.max(0, pendingRevealMs - Date.now()) + 50,
+		);
+		return () => clearTimeout(t);
+	}, [pendingRevealMs, now]);
+
 	// 즉석 세션용 회원 명단 로드(로그인 후 백그라운드) + 일정 로드
 	useEffect(() => {
 		if (authUser) {
@@ -140,8 +185,10 @@ export default function Home({ onStart }: Props) {
 			void appActions.fetchPlayers().catch(() => {});
 			// 대기 포인트 잔액 — 헤더 배지와 참석 카드 힌트가 쓴다. 진입 1회만(폴링·구독 없음).
 			void waitPointActions.loadStatus();
+			// (늦은 취소·노쇼 지연 상태는 scheduleActions.load 가 함께 받는다.)
 		} else {
 			waitPointActions.reset();
+			openDelayActions.reset();
 		}
 	}, [authUser]);
 
@@ -167,7 +214,13 @@ export default function Home({ onStart }: Props) {
 			setBusy(sessionId, true);
 			const res = await scheduleActions.join(sessionId, useTicket);
 			setBusy(sessionId, false);
-			if (!res.ok) alert(joinErrorMsg(res.error));
+			if (!res.ok)
+				alert(
+					joinErrorMsg(
+						res.error,
+						delayedUntilMsForError(useOpenDelayStore.getState().status, Date.now()),
+					),
+				);
 		},
 		[setBusy],
 	);
@@ -403,6 +456,10 @@ export default function Home({ onStart }: Props) {
 			}
 		>
 			<div className="app-card flex flex-col gap-4">
+				{/* 클럽 공지 배너 — 가장 최신 공지 1건을 홈 맨 위에 늘 띄운다(닫기 없음, 공지가 없으면 안 그린다).
+				    나에게만 뜨는 늦은 취소·노쇼 안내보다 위 — 공지(규칙)를 먼저 보고 내 상태를 보게 한다. */}
+				<NoticeBanner />
+
 				{/* 진행 중 세션 입장(수동) — 자동참여 폐지 후 라이브 보드로 들어가는 입구.
 				    sessionMeta는 마운트/포그라운드 복귀/새로고침 시 checkActiveSession이 세팅. */}
 				{sessionMeta && (
@@ -414,6 +471,9 @@ export default function Home({ onStart }: Props) {
 						진행 중 세션 입장
 					</button>
 				)}
+
+				{/* 내 늦은 취소·노쇼 안내 — 지금 신청이 늦게 열리는 중이거나 다음 공개에 반영될 기록이 있을 때만. */}
+				<OpenDelayBanner nowMs={now} />
 
 				{/* 일정 섹션 헤더 — minHeight로 '일정 관리' 버튼 유무(운영진/일반)에 따른 높이차 제거 */}
 				<div className="flex items-center justify-between mt-1 min-h-[32px]">
@@ -474,6 +534,11 @@ export default function Home({ onStart }: Props) {
 								onAddGuest={(guest) => handleAddGuest(s.id, guest)}
 								onCancelGuest={(gid) => handleCancelGuest(s.id, gid)}
 								onOpenNotice={() => navigate(`/notice/${s.id}`)}
+								joinDelayedUntilMs={
+									delay && isDelayedSession(s, places, delay) ? delay.untilMs : null
+								}
+								openDelayScope={isOpDelayScope(s, places)}
+								onOpenDelayInfo={() => navigate(OPEN_DELAY_NOTICE_PATH)}
 							/>
 						))}
 					</div>

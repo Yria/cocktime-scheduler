@@ -10,6 +10,8 @@ import DuesAdminPage from "./components/admin/dues/DuesAdminPage";
 import MyDuesPage from "./components/dues/MyDuesPage";
 import MyPage from "./components/me/MyPage";
 import UnpaidDuesAlert from "./components/dues/UnpaidDuesAlert";
+import NoticeListPage from "./components/notice/NoticeListPage";
+import NoticePage from "./components/notice/NoticePage";
 import NewbieFreepassAlert from "./components/schedule/NewbieFreepassAlert";
 import RegularNoticePage from "./components/schedule/RegularNoticePage";
 import SchedulePage from "./components/schedule/SchedulePage";
@@ -196,6 +198,9 @@ export default function App() {
 				<Route path="/session" element={sessionGuarded(<SessionBoard />)} />
 				<Route path="/schedule" element={<SchedulePage />} />
 				<Route path="/notice/:sessionId" element={<RegularNoticePage />} />
+				{/* 클럽 공지(정적, lib/notices) — 위 /notice/:sessionId(정모 대진표)와 다른 화면이다. */}
+				<Route path="/notices" element={<NoticeListPage />} />
+				<Route path="/notices/:id" element={<NoticePage />} />
 				<Route path="/members" element={<MemberAdminPage />} />
 				<Route path="/dues" element={<DuesAdminPage />} />
 				<Route path="/dues/:ym" element={<DuesAdminPage />} />

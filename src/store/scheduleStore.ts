@@ -16,6 +16,7 @@ import {
 } from "../lib/supabase/schedule";
 import { dbEndSession } from "../lib/supabase/actions";
 import { waitPointActions } from "./waitPointStore";
+import { openDelayActions } from "./openDelayStore";
 import type { Gender, PlayerSkills } from "../types";
 import type {
 	AttendanceRow,
@@ -172,6 +173,11 @@ async function joinOnce(sessionId: number, useTicket: boolean) {
 		await reloadAttendances();
 		// 티켓을 안 썼어도 잔액이 바뀌었을 수 있다(서버가 프리패스로 처리했을 수도) — 한 번 맞춘다.
 		void waitPointActions.loadStatus();
+	} else if (res.error?.includes("join_delayed")) {
+		// 늦은 취소·노쇼 지연에 걸렸다 — 화면이 몰랐던 것이니(상태 미수신·공개 순간) 다시 받아
+		// 같은 주 다른 회차 버튼도 '19:00부터 신청'으로 잠근다. 간격 제한·공개 창 흩뿌림 없이 바로(force) —
+		// 거절당한 몇 명만 부른다.
+		void openDelayActions.load({ force: true });
 	}
 	return res;
 }
@@ -185,6 +191,10 @@ export const scheduleActions = {
 		void syncOccurrences().then((ran) => {
 			if (ran) void scheduleActions.refreshList();
 		});
+		// 늦은 취소·노쇼 지연 상태도 목록과 같은 때 받는다 — 이 load 가 홈 진입·당겨서 새로고침·포그라운드
+		// 복귀·알림 수신(일요일 18:00 공개 알림 포함)의 공통 지점이다. 스토어가 10분 간격 제한과 공개 창
+		// 규칙(기록 없는 회원은 묻지 않음)을 건다. 목록 조회와 순서를 맞추지는 않는다. 실패는 조용히 무시된다.
+		void openDelayActions.load();
 		await scheduleActions.refreshList();
 	},
 
@@ -221,14 +231,16 @@ export const scheduleActions = {
 			scheduleRetry();
 			return;
 		}
-		useScheduleStore.setState({
+		// 장소만 조회에 실패하면 fetchPlaces 가 [] 를 준다 — 그대로 덮으면 장소를 모르는 화면이 된다
+		// (늦은 취소 안내가 장소를 보고 범위를 가른다). 실패 분기들처럼 이전 장소를 지킨다.
+		useScheduleStore.setState((s) => ({
 			schedules,
-			places,
+			places: places.length ? places : s.places,
 			attendances,
 			loading: false,
 			loaded: true,
 			loadFailed: false,
-		});
+		}));
 		retryCount = 0;
 	},
 
@@ -253,6 +265,8 @@ export const scheduleActions = {
 			await reloadAttendances();
 			// 당일 취소 −1 · 시작 전 취소(당일 포함) 티켓 환원이 서버에서 일어난다.
 			void waitPointActions.loadStatus();
+			// 늦은 취소였다면 서버 트리거가 기록을 남겼다 — 홈 배너('다음 공개 때 19:00부터')를 바로 띄운다.
+			void openDelayActions.load({ force: true });
 		}
 		return res;
 	},
@@ -327,12 +341,15 @@ export const scheduleActions = {
 			clearTimeout(pending);
 			lateSendTimers.delete(sessionId);
 		}
+		// 확정 자리를 정원 외 늦참으로 옮기면 서버가 늦은 취소로 기록할 수 있다(시작 1시간 전부터) — 그때만 다시 받는다.
+		const wasConfirmed = findMine(sessionId)?.status === "confirmed";
 		patchMine(sessionId, { late_minutes: minutes }); // 오프셋 낙관적 선반영
 		const res = await enqueueLate(sessionId, () =>
 			setLateMinutes(sessionId, minutes),
 		);
 		// 성공/실패 무관 재조회 — 상태(late_pool ↔ confirmed/waitlisted)·정원·승급을 서버 권위로 맞춘다.
 		await reloadAttendances();
+		if (res.ok && wasConfirmed) void openDelayActions.load({ force: true });
 		return res;
 	},
 
