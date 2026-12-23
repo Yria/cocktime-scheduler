@@ -23,6 +23,7 @@ import ConfirmDialog from "../common/ConfirmDialog";
 import ModalSheet from "../common/ModalSheet";
 import { Switch } from "../common/Switch";
 import OccurrenceInfoView from "./OccurrenceInfoView";
+import OccurrenceOpenDelayStrikes from "./OccurrenceOpenDelayStrikes";
 import OccurrenceParticipants from "./OccurrenceParticipants";
 import PlaceLocationPicker from "./PlaceLocationPicker";
 import { statusStyle } from "./styles";
@@ -163,11 +164,13 @@ export default function OccurrenceEditor({
 				{/* 참가자 요약 — 기존 회차에만. 종료된 지난 회차도 여기서 참가자·카풀/식사 신청을 본다
 				    (메인 일정 카드와 같은 참여목록 모달을 시트 위에 겹쳐 띄운다). */}
 				{occurrence && (
-					<div className="mb-4">
+					<div className="mb-4 flex flex-col gap-2">
 						<OccurrenceParticipants
 							occurrence={occurrence}
 							placeName={placeName(occurrence.place_id)}
 						/>
+						{/* 신청 지연(늦은 취소·노쇼) 기록 + 운영진 면제 — 기록이 없으면 그리지 않는다 */}
+						<OccurrenceOpenDelayStrikes occurrence={occurrence} />
 					</div>
 				)}
 

@@ -7,6 +7,7 @@ import {
 	OPEN_DELAY_MINUTES,
 	activeDelay,
 	parseOpenDelayStatus,
+	parseSessionStrikes,
 	revealAtMs,
 	upcomingDelay,
 } from "../schedule/openDelay";
@@ -26,6 +27,8 @@ const read = (name: string) =>
 const MIGRATION = "20261217000000_open_delay_strikes.sql";
 /** 신청 지연 범위 정정 — 대관비 회차도 막는다(기록 범위는 그대로). */
 const SCOPE_FIX = "20261218000000_open_delay_all_sessions.sql";
+/** 운영진 회차 목록 RPC — 일정 관리 회차 시트의 [면제] 목록용(규칙은 그대로). */
+const SESSION_LIST = "20261223000000_open_delay_session_strikes.sql";
 const PROD_JOIN = "20261012020000_join_session_lock_timeout.sql";
 const uid = (n: number) =>
 	`00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -316,6 +319,9 @@ beforeAll(async () => {
 	const scopeFix = read(SCOPE_FIX);
 	await db.exec(scopeFix);
 	await db.exec(scopeFix); // 재적용 안전
+	const sessionList = read(SESSION_LIST);
+	await db.exec(sessionList);
+	await db.exec(sessionList); // 재적용 안전
 	await db.exec(PIN_NOW);
 }, 30000);
 
@@ -446,6 +452,7 @@ describe("마이그레이션 형태", () => {
 		for (const fn of [
 			"open_delay_my_status()",
 			"open_delay_waive(bigint, text)",
+			"open_delay_session_strikes(bigint)",
 			"join_session(bigint, boolean)",
 		]) {
 			expect(await can("authenticated", fn)).toBe(true);
@@ -1043,5 +1050,96 @@ describe("open_delay_waive", () => {
 		});
 		expect(await until(1, MON, kst("2027-01-03T18:30:00"))).toBeNull();
 		expect((await myStatus(1, kst("2027-01-03T18:30:00"))).current).toBeNull();
+	});
+});
+
+describe("open_delay_session_strikes (운영진 회차 목록)", () => {
+	const list = async (session: number, at: string) => {
+		await setNow(at);
+		return scalar<Array<Record<string, unknown>>>(
+			"select open_delay_session_strikes($1)",
+			[session],
+		);
+	};
+	const states = (rows: Array<Record<string, unknown>>) =>
+		Object.fromEntries(rows.map((r) => [r.name, r.state]));
+
+	beforeEach(async () => {
+		await db.query(
+			`update members set name = case id
+				when $1 then '일번' when $2 then '이번' when $3 then '삼번' when $4 then '사번'
+				when $5 then '운영' else name end`,
+			[uid(1), uid(2), uid(3), uid(4), uid(ADMIN)],
+		);
+	});
+
+	it("운영진만 부를 수 있고, 기록이 없으면 빈 배열", async () => {
+		await seedStrike(1, WED, kst("2026-12-30T17:30:00"));
+		await login(2);
+		await expectError("select open_delay_session_strikes($1)", [WED], "forbidden");
+		await login(ADMIN);
+		await setAdmin(true);
+		expect(await list(MON, kst("2027-01-01T12:00:00"))).toEqual([]);
+	});
+
+	it("반영 예정 · 합류해 자동 제외 · 면제를 가르고, 공개+60분이 지나면 반영됨으로 바뀐다", async () => {
+		await seedStrike(1, WED, kst("2026-12-30T17:30:00"));
+		// 늦참으로 옮긴 뒤 현장에서 보드에 합류 → 자동 제외
+		await attend(2, WED, "late_pool", { confirmedAt: null });
+		await seedStrike(2, WED, kst("2026-12-30T17:40:00"));
+		await board(WED, [2]);
+		const noShow = await seedStrike(3, WED, kst("2026-12-30T18:00:00"), "no_show");
+		await login(ADMIN);
+		await setAdmin(true);
+
+		const before = await list(WED, kst("2027-01-01T12:00:00"));
+		expect(states(before)).toEqual({ 일번: "pending", 이번: "joined", 삼번: "pending" });
+		expect(before[0]).toMatchObject({
+			name: "일번",
+			kind: "late_cancel",
+			event_at: kst("2026-12-30T17:30:00"),
+			reveal_at: R,
+			until: UNTIL,
+			waived_at: null,
+			waived_by: null,
+		});
+		// 실제 출력이 클라 파서(src/lib/schedule/openDelay.ts parseSessionStrikes)를 그대로 통과한다.
+		expect(parseSessionStrikes(before)).toEqual([
+			expect.objectContaining({ name: "일번", kind: "late_cancel", state: "pending", until: UNTIL }),
+			expect.objectContaining({ name: "이번", kind: "late_cancel", state: "joined" }),
+			expect.objectContaining({ name: "삼번", kind: "no_show", state: "pending", revealAt: R }),
+		]);
+		// 화면 목록과 실제 가드가 같은 판정이다: 반영 예정은 막히고, 자동 제외는 안 막힌다.
+		expect(await until(1, MON, kst("2027-01-03T18:30:00"))).toBe(UNTIL);
+		expect(await until(2, MON, kst("2027-01-03T18:30:00"))).toBeNull();
+
+		await setNow(kst("2027-01-02T09:00:00"));
+		await db.query("select open_delay_waive($1, '현장 확인')", [noShow]);
+		const after = await list(WED, kst("2027-01-02T09:00:00"));
+		expect(after.find((r) => r.name === "삼번")).toMatchObject({
+			state: "waived",
+			waived_at: kst("2027-01-02T09:00:00"),
+			waived_by: "운영",
+			waive_note: "현장 확인",
+		});
+		expect(await until(3, MON, kst("2027-01-03T18:30:00"))).toBeNull();
+
+		// 창 안(18:59:59)은 아직 면제할 의미가 있다 → pending, 19:00 부터 applied
+		expect(states(await list(WED, kst("2027-01-03T18:59:59"))).일번).toBe("pending");
+		expect(states(await list(WED, kst("2027-01-03T19:00:00"))).일번).toBe("applied");
+	});
+
+	it("운영진 취소 회차 · 미진행 종료(보드 없음) 회차의 기록은 void", async () => {
+		await seedStrike(1, TUE_CANCELLED, kst("2027-01-05T17:30:00"));
+		await seedStrike(4, MON_FIRST, kst("2026-12-21T18:00:00"), "no_show");
+		await setStatus(MON_FIRST, "closed");
+		await login(ADMIN);
+		await setAdmin(true);
+		expect(states(await list(TUE_CANCELLED, kst("2027-01-06T12:00:00")))).toEqual({
+			일번: "void",
+		});
+		expect(states(await list(MON_FIRST, kst("2026-12-22T12:00:00")))).toEqual({
+			사번: "void",
+		});
 	});
 });

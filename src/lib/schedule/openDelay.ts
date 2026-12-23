@@ -253,6 +253,79 @@ export function parseOpenDelayStatus(raw: unknown): OpenDelayStatus | null {
 	};
 }
 
+// ── 운영진 회차 목록(open_delay_session_strikes) ──────────────────────
+
+/**
+ * 회차 시트의 기록 한 줄 상태 — 서버가 정한다(open_delay_strike_counts 를 클라에 옮겨 적지 않는다).
+ * pending = 반영 예정([면제] 대상) · applied = 이미 반영됨 · joined = 와서 합류해 자동 제외 ·
+ * void = 회차 취소/미진행 종료로 자동 제외 · waived = 운영진 면제.
+ */
+export type SessionStrikeState = "pending" | "applied" | "joined" | "void" | "waived";
+
+export interface SessionStrike {
+	id: number;
+	memberId: string;
+	name: string;
+	kind: OpenDelayStrikeKind;
+	/** 늦은 취소 = 취소한 시각, 노쇼 = 회차 시작 시각(KST ISO) */
+	eventAt: string;
+	/** 반영되는(되었던) 공개 시각 — 일요일 18:00 */
+	revealAt: string;
+	/** 신청이 열리는 시각(공개 + 60분) */
+	until: string;
+	state: SessionStrikeState;
+	waivedAt: string | null;
+	/** 면제한 운영진 이름 */
+	waivedBy: string | null;
+	waiveNote: string | null;
+}
+
+const SESSION_STRIKE_STATES: readonly SessionStrikeState[] = [
+	"pending",
+	"applied",
+	"joined",
+	"void",
+	"waived",
+];
+
+const strOrNull = (v: unknown) => (typeof v === "string" ? v : null);
+
+/** open_delay_session_strikes 의 jsonb 배열 → 화면 타입. 배열이 아니면 null, 모양이 틀린 행은 건너뛴다. */
+export function parseSessionStrikes(raw: unknown): SessionStrike[] | null {
+	if (!Array.isArray(raw)) return null;
+	const out: SessionStrike[] = [];
+	for (const item of raw) {
+		const r = asRecord(item);
+		if (!r) continue;
+		const kind = r.kind === "no_show" ? "no_show" : r.kind === "late_cancel" ? "late_cancel" : null;
+		const state = SESSION_STRIKE_STATES.find((s) => s === r.state);
+		const id = Number(r.id);
+		if (
+			!kind ||
+			!state ||
+			!Number.isFinite(id) ||
+			typeof r.event_at !== "string" ||
+			typeof r.reveal_at !== "string" ||
+			typeof r.until !== "string"
+		)
+			continue;
+		out.push({
+			id,
+			memberId: String(r.member_id ?? ""),
+			name: typeof r.name === "string" ? r.name : "",
+			kind,
+			eventAt: r.event_at,
+			revealAt: r.reveal_at,
+			until: r.until,
+			state,
+			waivedAt: strOrNull(r.waived_at),
+			waivedBy: strOrNull(r.waived_by),
+			waiveNote: strOrNull(r.waive_note),
+		});
+	}
+	return out;
+}
+
 // ── 지금 막혀 있나 / 다음 공개에 막히나 ────────────────────────────
 
 export interface ActiveDelay {
